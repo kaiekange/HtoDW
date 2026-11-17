@@ -2,6 +2,52 @@
 
 从 CLAUDE.md 移出的旧 session 记录，原文未改。CLAUDE.md 只保留最近两次。
 
+## 上一 Session (2026-11-12)
+
+### recoil calibration 进整套修正（CDF 映射，在 skim 里应用）；friend 删 nano 列；friend + SR skim 全量重跑
+
+**用户定**：nominal = CDF 映射（JME POG 原文："map the simulated and measured cumulative distributions, which also
+accounts for non-Gaussian shapes"）；按 era 分开推导；q_T 不卡；参考 boson：DY = Z、W+jets = W、**信号 = H**
+（Ds 当衰变产物扣掉）；tt̄、data 不修；Z→μμ 的 map 直接用到其他 MC。recoil 在 skim（make_samples_nano worker）里应用。
+**不确定度和各 JME 变化的 map_v 推后**（POG 要求在 JEC/uncl 变化下重做推导，不要重复计算）。W+jets sideband 外推检查撤回。
+DY jet-bin SF 推导时照乘现值。nano jet/MET 列删掉（friend 也重跑）。
+
+- `recoil_zmumu.py`：data/TT 用 reco μμ，DY 用 gen V（V = hard-process 轻子和，信号用 H；V_vis = V − hard-process ν）；
+  q_T[0,10,20,30,50,80,∞) × N_jet{≤1,2,≥3}，x_∥ = u_∥ + q_T 和 u_⊥ 各自 CDF 映射到 data − TT；map `Samples/CR/zmumu_recoil/recoil_<era>.npz`。
+  闭合（偶推奇验）：MET 60–150 GeV data/MC 0.51/0.47 → 0.86/0.91（2022/2022EE），m_T 1.00/0.99；分格图 `cr_zmumu_recoil_cells_*`。
+  缩放法（中位数+宽度）尾巴只到 0.73/0.87，弃用。
+- `make_samples_nano.py`：`gen_boson_cols`、`recoil_correct`；DY/W+jets/信号（OS、SS）的 `met_*_corr`、`W_tmass_corr` = recoil 后；
+  新列 `*_prerecoil`、`gen_V*`；26 个变化 MET 改名 `jme_met_*_<v>_prerecoil`（**未做 recoil，和 nominal 不可比**）；`*_nano` 删；meta 记 map sha1。
+- Corrections：`apply_corrections.py`/`jme.py` 删 13 个 nano 列，μ 变化 `W_tmass_*` 改用 JME MET。`check_dsmunu_mass.py` 改读 jme_ 列。
+- 重跑：SR + friend 506 job 全 0；SR merge 9 个完成（W+jets ⟨MET⟩ 46.72→44.43）。
+- 晚上：zmumu skim 506 job 全 0 → merge 9 个完成 → `*_prerecoil` 与旧 zmumu MET/m_T 逐行一致（差 ≤1.6e-9，浮点舍入），
+  DY gen_V* 与 genv 逐位一致 → `recoil_zmumu.py` 复推两个 era 的 map **与 skim 所用的逐位相同**，DY met_pt_corr 与 map 差 ≤5e-4 GeV。
+  已删：`zmumu_jme_steps/`、nojer/`_jer` npz、`genv/`、`old_zmumu_met/`、旧 `MC/2022/btag_efficiency/`、`CR/zmumu_jme/`、
+  `jetpt_corr_ratio_eta.py`、`draw_signal_met_jme.py`；JME 拆解两个 .py 最终版 commit `5cf2caa` 后 `git rm`（连同 run_*.sh，`e8b7075`）。
+  所有已验收的 condor log 删掉（15_0_5、Corrections、13_0_13；只留 `make_samples_nano/lists/` 和 13_0_13 的坏 JOBID 记录）。
+  详见 memory `project_recoil_into_chain_20261112`。
+
+### 晚上：2023 data 下游（不需要 MC）→ `Samples/2023/` SR + zmumu
+- 2023 data 生产：24 任务 23 个齐；Muon1 C v4 OS job 7（FileReadError×6）放弃，SS 保留（我误删后从 EOS recycle 恢复）；golden = 2026-02 版。
+- **用户定**：按年分目录 `Samples/<年>/`、组名不改；region SR + zmumu；lumi 2023C 17.981、2023D 9.516 fb⁻¹（显示 2 位），eras.py 加 3/4。
+- Corrections（`b4e497f`）：2023 b-veto 用 RobustParT（`bem.ERAS[*]["tagger"]`、`btv.TAGGERS`，WP_T 0.7969/0.7994）；
+  JME 2023 payload（2026-06-05，`Summer23Prompt23`/`Summer23BPixPrompt23`），MET xy 文件名按 era；**2023BPix L2Relative 带 JetPhi**
+  （`jme_direct.jes` 加 phi）。2023 MC 的 JER（按 run 分 tag）、b-tag 权重/效率图未接，会报错。回归：同机新旧代码 2022 data/MC friend 逐位相同。
+- skim（`e8b7075`）：`ERA_YEAR`、`GROUPS_BY_YEAR`、`DATA_TASKS`/`data_pd`（Muon0/Muon1、`_vN`）、`--year`；fom_scan_stage1/fom_map_stage2_run3
+  的总光度改为只取 era 1+2。EOS `Samples/*` 全部 mv 进 `Samples/2022/`，recoil_zmumu 复推 map 仍逐位相同。
+- condor：SR `--correct` 144 job + zmumu 144 job 全 0；merged：SR OS 1232998 / SS 1275562，zmumu OS 98220 / SS 97839；
+  era 只有 3/4，OS SR 窗口 0 行，列与 2022 相同。**每 fb⁻¹ 产额比 2022 高约 30%（SR 和 Z 窗都是）**，原因未查（b-veto PNet→ParT、pileup/组合候选？）；已排除重复事例（merged 里 (run,lumi,event) 全唯一）。
+- 1112 晚三个分支都已 push（combined_channel `e8b7075`、corrections `b4e497f`、CMSSW_13_0_13 `c531f25` = 2023 data 生产代码）。
+  未跟踪的 `check_mu_tkiso_eff.py`/`run_check_mu_tkiso_eff.sh` 用户说先留着。
+- 下一步：2024 data 交 CRAB（用户；证书约 12-01 到期）；2023 MC 生产；之后 MVA。详见 memory `project_2023_data_downstream_port`。
+
+### 我犯的错
+1. memory 转述 POG 时漏了 "accounts for non-Gaussian shapes"，先做了缩放法；被问"原文怎么写"才去会话记录翻原文。
+2. 让用户选方法时只给数字不解释（"我为什么要确认这个方案，你什么都没解释"）。
+3. 提出 W+jets sideband 外推检查，被问才想到 sideband MC 缺 QCD、得不出结论，撤回。
+4. 154 个 genv job 没先单 job 上 condor 测就整批交（advisor 指出）；`pkill -f` 的模式匹配到自己的 shell。
+5. 用户说"失败的不管，删了就行"，我套用 MC 的 OS/SS 两边删规则删了 2023 data SS 的好文件（已从 recycle 恢复）。
+
 ## 上一 Session (2026-11-06 ~ 11-09)
 
 ### JME 拆解（Z→μμ）→ MET 变硬来自 MC 的 JER 进 MET；做了 hadronic recoil calibration；用户定「之后所有修正都要做全」
