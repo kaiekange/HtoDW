@@ -2,6 +2,19 @@
 
 从 CLAUDE.md 移出的旧 session 记录，原文未改。CLAUDE.md 只保留最近两次。
 
+## 上一 Session (2026-11-13)
+
+### 2024 data CRAB 查状态 + 一次 resubmit（无代码改动）
+
+- 32 个任务（`CMSSW_15_0_2/.../crab/crab_Muon{0,1}_Run2024{C..I}[_v2]_NanoH_phipimu[_SS]`，用户 1112 交）。我的 shell 里 `crab status` 能用了
+  （cmsenv 15_0_2 + `crab.sh prod` + `X509_USER_PROXY`）。
+- 上午：71 个 failed（8028 读输入为主；60328 ASO→EOS HTTP 500；50660 内存 3500>3000 MB ×5；−1 ×1）→ 用户让重交，22 个任务 `crab resubmit`
+  （Muon0 D OS、Muon0 H SS、Muon1 G SS 加 `--maxmemory 4000`），复查全部回到 idle/running；Muon0 D SS 新出 2 个 8901 也重交。
+- 15:44：12 个任务 100%；又有 26 个 failed（10 个任务；Muon0 D SS、Muon0 F OS 是 50660，重交要加 `--maxmemory 4000`），**用户：先不交**。
+  2533 个 idle 集中在 8 个任务；每个 dataset disk 副本只有 2-3 个站点（Muon0 I = Vanderbilt+Bari，完成的全在 Bari，OS/SS 几小时 0 running）；
+  CRAB 警告 3000 MB 只保证 2500。原因未定，未处理。proxy 当时只剩约 44 min，需用户续。
+- 2024 生产代码（`CMSSW_15_0_2`）仍不在 git 里。详见 memory `project_data_datasets_2022_2026`。
+
 ## 上一 Session (2026-11-12)
 
 ### recoil calibration 进整套修正（CDF 映射，在 skim 里应用）；friend 删 nano 列；friend + SR skim 全量重跑

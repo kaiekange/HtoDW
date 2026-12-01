@@ -24,8 +24,8 @@ Two modes, driven by condor_submit_make_samples_nano.py:
       piece sums) and asserts merged entries == sum of selected rows.
       Run with plain python3 on lxplus (no cmsenv: system hadd + user-site uproot), e.g.
       python3 make_samples_nano.py merge DY_merged --region=zmumu
-      --year=2023 (default 2022): the 2023 groups (Data_OS_merged, Data_SS_merged), written to
-      Samples/2023/ (Samples/<year>/ since 2026-11-12; workers derive the year from the era).
+      --year=2023|2024 (default 2022): that year's groups (Data_OS_merged, Data_SS_merged), written to
+      Samples/<year>/ (Samples/<year>/ since 2026-11-12; workers derive the year from the era).
 
 SELECTION (friend columns), plus the phi window:
     pass_mu_nom & pass_muveto & ~jme_jvm_veto & (jme_n_bjet == 0) & (|phi_mass - M_PHI| < PHI_WIN)
@@ -65,7 +65,7 @@ the same way), no `norm`. OS data is BLINDED here: rows with |Ds_mass - M_DS| <
 SR_HALF_WIDTH (eras.py, 1.96835 +- 0.04) are dropped after the selection, the same
 definition as highest_pt_dedup.apply_row_cuts(blind=True). SS data is not blinded.
 
-PROVENANCE BRANCHES: era (eras.py wire format, 1=2022, 2=2022EE, 3=2023, 4=2023BPix, data too); signal file: channel (0=DsW, 1=DsstW);
+PROVENANCE BRANCHES: era (eras.py wire format, 1=2022, 2=2022EE, 3=2023, 4=2023BPix, 5=2024, data too); signal file: channel (0=DsW, 1=DsstW);
 W+jets files (OS and SS): jet_bin (0/1/2);
 ttbar files (OS and SS): tt_decay (0=TTto2L2Nu, 1=TTtoLNu2Q; nominal and ext1 carry the same tag); DY files (OS and SS): jet_bin (0/1/2). Data has no extra tag -- `run` identifies the run period.
 
@@ -107,8 +107,8 @@ DATA_BASE = "/eos/home-k/kakang/H2DW/Analysis/NanoMVA/Data"
 # 2026-11-12 (user): one directory per data-taking year, Samples/<year>/, group and file names
 # unchanged inside (2022 = 2022 + 2022EE, 2023 = 2023 + 2023BPix). Default year 2022.
 SAMPLES_BASE = "/eos/home-k/kakang/H2DW/Analysis/NanoMVA/Samples"
-ERA_YEAR = {"2022": "2022", "2022EE": "2022", "2023": "2023", "2023BPix": "2023"}
-YEARS = ("2022", "2023")
+ERA_YEAR = {"2022": "2022", "2022EE": "2022", "2023": "2023", "2023BPix": "2023", "2024": "2024"}
+YEARS = ("2022", "2023", "2024")
 OUT_DIR = f"{SAMPLES_BASE}/2022"   # the default year's directory
 LIST_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                         "condor_logs", "make_samples_nano", "lists")
@@ -181,6 +181,8 @@ DATA_TASKS = {
     "2022EE": [f"Muon_Run2022{r}_NanoH_phipimu" for r in "EFG"],
     "2023": [f"Muon{pd}_Run2023C_v{v}_NanoH_phipimu" for pd in (0, 1) for v in (1, 2, 3, 4)],
     "2023BPix": [f"Muon{pd}_Run2023D_v{v}_NanoH_phipimu" for pd in (0, 1) for v in (1, 2)],
+    # 2024: Muon0/Muon1 x Run C-I (MINIv6NANOv15-v1/-v2) + I's second dataset MINIv6NANOv15_v2 (_I_v2)
+    "2024": [f"Muon{pd}_Run2024{r}_NanoH_phipimu" for pd in (0, 1) for r in ("C", "D", "E", "F", "G", "H", "I", "I_v2")],
 }
 
 
@@ -215,6 +217,10 @@ GROUPS_BY_YEAR = {
         "Data_OS_merged": [(e, data_task(t, False)) for e in ("2023", "2023BPix") for t in DATA_TASKS[e]],
         "Data_SS_merged": [(e, data_task(t, True)) for e in ("2023", "2023BPix") for t in DATA_TASKS[e]],
     },
+    "2024": {   # data only so far (no 2024 MC)
+        "Data_OS_merged": [("2024", data_task(t, False)) for t in DATA_TASKS["2024"]],
+        "Data_SS_merged": [("2024", data_task(t, True)) for t in DATA_TASKS["2024"]],
+    },
 }
 
 
@@ -234,6 +240,9 @@ _STD_PREFIXES = (
     "nPUInt", "nPhoton", "nSV", "nSoftActivityJet", "nSubGenJetAK8", "nSubJet", "nTau",
     "nTrigObj", "nboostedTau",
     "PPSLocalTrack_", "Proton_", "nPPSLocalTrack", "nProton_",  # data only
+    # NanoAODv15 (2024) standard tables not in v12 (MET_ -> PFMET_, TkMET -> TrkMET, PF candidates, ...)
+    "DST_", "Dataset_", "FatJetPFCand_", "PFCand_", "nPFCand", "PFMET_", "RawPFMET_", "PVBS_", "nPVBS",
+    "TauProd_", "TrkMET_", "orbitNumber",
 )
 _ALWAYS = ("run", "luminosityBlock", "event", "genWeight", "nTrueInt")
 
@@ -920,7 +929,7 @@ def main():
     else:
         sys.exit("usage: make_samples_nano.py worker <list.txt> <out.root> [--correct] [--region=R]\n"
                  "       make_samples_nano.py merge <" + "|".join(GROUPS) + "> [--region=R] [--year=Y]\n"
-                 f"       R in {REGIONS}, default sr; Y in {YEARS}, default 2022 (2023: Data_* only)")
+                 f"       R in {REGIONS}, default sr; Y in {YEARS}, default 2022 (2023, 2024: Data_* only)")
 
 
 if __name__ == "__main__":

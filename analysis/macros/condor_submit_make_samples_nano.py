@@ -4,8 +4,8 @@
     python3 condor_submit_make_samples_nano.py <group> [--pieces=...] [--correct] --only-missing
     python3 condor_submit_make_samples_nano.py <group> --region=<zmumu|ttcr> [--pieces=...] [--only-missing]
     <group>: Signal_merged | WtoLNu2Jets_merged | WtoLNu2Jets_SS_merged | TT_merged | TT_SS_merged | DY_merged | DY_SS_merged | Data_OS_merged | Data_SS_merged
-    --year=2023 (default 2022): the 2023 groups (Data_OS_merged, Data_SS_merged; output under
-    Samples/2023/, scheduler log / job table tagged 2023_<group>)
+    --year=2023|2024 (default 2022): that year's groups (Data_OS_merged, Data_SS_merged; output under
+    Samples/<year>/, scheduler log / job table tagged <year>_<group>)
 
 Default: for every piece of the group, rewrite the chunk lists (numeric order of
 output_N, FILES_PER_JOB per chunk), delete that piece's old skim chunks, submit every chunk.

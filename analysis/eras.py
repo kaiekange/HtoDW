@@ -30,7 +30,9 @@ ERAS = {
     # 2023 C / D golden luminosity (user, 2026-11-12: 17.981 / 9.516 fb^-1, shown to 2 decimals)
     3: dict(tag="2023",     label="2023 (preBPix)",  lumi_pb=17981.0, lumi_fb="17.98"),
     4: dict(tag="2023BPix", label="2023BPix (postBPix)", lumi_pb=9516.0, lumi_fb="9.52"),
-    # 5: 2024 -- append here, never renumber.
+    # 2024 luminosity (user, 2026-11-19: 109.82 fb^-1)
+    5: dict(tag="2024",     label="2024",            lumi_pb=109820.0, lumi_fb="109.82"),
+    # 6: next era -- append here, never renumber.
 }
 
 TAG_TO_ERA = {v["tag"]: k for k, v in ERAS.items()}
