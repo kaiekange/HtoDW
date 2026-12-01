@@ -5,6 +5,7 @@
 Knobs (VarParsing 'analysis'):
   SAMPLE    DsW | DsstW | WJ0-2 | TTto2L2Nu | TTtoLNu2Q | DY0J-2J   (or leave empty and pass inputFiles=...)
   YEAR      2022 (Run3Summer22, preEE) | 2022EE (Run3Summer22EE, postEE)
+            | 2023 (Run3Summer23, preBPix) | 2023BPix (Run3Summer23BPix); 2023* -> RobustParT b-tag WPs
   JOBID     job index; GROUPSIZE files per job -> [JOBID*GROUPSIZE, +GROUPSIZE)
   OUTFILE   output file (file:...)
   SS        0 | 1   -- same-sign-pi control region (int, not bool: bool reads SS=0 as truthy)
@@ -37,6 +38,8 @@ options.parseArguments()
 ERAS = {
     "2022":   ("20260717", "130X_mcRun3_2022_realistic_v5"),
     "2022EE": ("20260825", "130X_mcRun3_2022_realistic_postEE_v6"),
+    "2023":     (None, "130X_mcRun3_2023_realistic_v14"),           # Run3Summer23, preBPix
+    "2023BPix": (None, "130X_mcRun3_2023_realistic_postBPix_v2"),   # Run3Summer23BPix
 }
 if options.YEAR not in ERAS:
     sys.exit("YEAR=%r not in %s" % (options.YEAR, sorted(ERAS)))
@@ -125,7 +128,7 @@ else:
     process.phipimuCand.doTruth = cms.bool(options.SAMPLE in ("DsW", "DsstW"))
 process = customise(process, tuplizer=options.TUPLIZER)
 from EDAnalyzers.Reconstruction.nano_phipimu_cff import set_btag_wp
-process = set_btag_wp(process, options.YEAR)  # era ParticleNet WPs, required
+process = set_btag_wp(process, options.YEAR)  # era WPs (2022: ParticleNet, 2023: RobustParT), required
 
 from Configuration.StandardSequences.earlyDeleteSettings_cff import customiseEarlyDelete
 process = customiseEarlyDelete(process)

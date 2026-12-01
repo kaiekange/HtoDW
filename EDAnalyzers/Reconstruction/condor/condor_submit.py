@@ -26,6 +26,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ERA = {
     "2022":   dict(ver="20260717", patyear="2022"),
     "2022EE": dict(ver="20260825", patyear="2022EE"),
+    # 2023 central MC only (W+jets so far); no private signal production -> ver=None.
+    "2023":     dict(ver=None, patyear=None),
+    "2023BPix": dict(ver=None, patyear=None),
 }
 SIGNAL_DAS = {"DsW": "ggHtoDsW_phipi", "DsstW": "ggHtoDsstW_phipi"}
 WJ_BIN = {"WJ0": "0J", "WJ1": "1J", "WJ2": "2J"}
@@ -55,6 +58,17 @@ for _tt in ("TTto2L2Nu", "TTtoLNu2Q"):
 for _jb in ("0J", "1J", "2J"):
     CENTRAL[f"DY{_jb}"] = (f"DYto2L2Jets_{_jb}", {"2022": _DY.format(_jb) + _PRE.format("v3"),
                                                   "2022EE": _DY.format(_jb) + _POST.format("v3")})
+# 2023 (Run3Summer23 preBPix / Run3Summer23BPix): same primary datasets as 2022, so the 2022
+# cross sections apply. Processing versions differ per dataset -> spelled out, no template.
+_PRE23 = "Run3Summer23MiniAODv4-130X_mcRun3_2023_realistic_v14-{}/MINIAODSIM"
+_POST23 = "Run3Summer23BPixMiniAODv4-130X_mcRun3_2023_realistic_postBPix_v2-{}/MINIAODSIM"
+for _key, _pd, _v23, _v23b in (("TTto2L2Nu", "/TTto2L2Nu" + _TT, "v2", "v3"),
+                               ("TTtoLNu2Q", "/TTtoLNu2Q" + _TT, "v2", "v3"),
+                               ("DY0J", _DY.format("0J"), "v4", "v4"),
+                               ("DY1J", _DY.format("1J"), "v4", "v4"),
+                               ("DY2J", _DY.format("2J"), "v4", "v5")):
+    CENTRAL[_key][1]["2023"] = _pd + _PRE23.format(_v23)
+    CENTRAL[_key][1]["2023BPix"] = _pd + _POST23.format(_v23b)
 EOS_BASE = "/eos/home-k/kakang/H2DW/Analysis/NanoMVA"
 
 
@@ -65,6 +79,8 @@ def build_filelist(sample, year):
     out = f"{HERE}/filelists/{sample}_{year}.txt"
 
     if sample in SIGNAL_DAS:
+        if era["ver"] is None:
+            raise SystemExit(f"no private signal production for {year}")
         patdir = f"/store/user/kakang/Analysis/{SIGNAL_DAS[sample]}/{era['ver']}/Simulation/PAT/{era['patyear']}"
         ls_out = subprocess.check_output(["xrdfs", "maite.iihe.ac.be", "ls", patdir]).decode()
         idx = sorted(int(m) for m in re.findall(r"output_(\d+)\.root", ls_out))
