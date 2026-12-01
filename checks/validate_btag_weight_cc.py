@@ -36,7 +36,7 @@ with open(REF) as f:
     exec(compile(f.read(), REF, "exec", flags=__future__.annotations.compiler_flag, dont_inherit=True),
          mod.__dict__)
 
-a = uproot.open(NANO)["Events"].arrays(btv.BRANCHES + btv.MC_BRANCHES)
+a = uproot.open(NANO)["Events"].arrays(btv.branches("PNet") + btv.MC_BRANCHES)
 m = btv.scored_jets(a)
 jets = ak.zip({"pt": ak.values_astype(a["Jet_pt"][m], np.float64),
                "eta": ak.values_astype(a["Jet_eta"][m], np.float64),

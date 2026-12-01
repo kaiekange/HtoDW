@@ -5,7 +5,9 @@ Inputs (pinned, not `latest`):
                                  JME/Run3-22EFGSep23-Summer22EE-NanoAODv12/2026-06-05 (2022EE)
                                  JME/Run3-23CSep23-Summer23-NanoAODv12/2026-06-05     (2023)
                                  JME/Run3-23DSep23-Summer23BPix-NanoAODv12/2026-06-05 (2023BPix)
-  (2023: data only so far; the 2023 MC JER tags are split by run, RunCv123/RunCv4/RunCv1234,
+  jet_jerc                     : JME/Run3-24CDEReprocessingFGHIPrompt-Summer24-NanoAODv15/2026-07-16
+                                 (2024, JEC V5; no MET xy exists for 2024 -> Type-1 only, MET_XY_JSON)
+  (2023, 2024: data only so far; the 2023 MC JER tags are split by run, RunCv123/RunCv4/RunCv1234,
    and are not wired in -- Jme(era, is_data=False) raises a KeyError)
   JER smearing formula         : JME/JER-Smearing/2026-09-18 (v2: smeared pt floored at 0.01 GeV)
 
@@ -33,10 +35,18 @@ JSON_DIR = {
     "2022EE": f"{JME_BASE}/Run3-22EFGSep23-Summer22EE-NanoAODv12/2026-06-05",
     "2023": f"{JME_BASE}/Run3-23CSep23-Summer23-NanoAODv12/2026-06-05",
     "2023BPix": f"{JME_BASE}/Run3-23DSep23-Summer23BPix-NanoAODv12/2026-06-05",
+    "2024": f"{JME_BASE}/Run3-24CDEReprocessingFGHIPrompt-Summer24-NanoAODv15/2026-07-16",
 }
 JER_SMEAR_JSON = f"{JME_BASE}/JER-Smearing/2026-09-18/jer_smear.json.gz"
 TAG = {"2022": "Summer22_22Sep2023", "2022EE": "Summer22EE_22Sep2023",
-       "2023": "Summer23Prompt23", "2023BPix": "Summer23BPixPrompt23"}
+       "2023": "Summer23Prompt23", "2023BPix": "Summer23BPixPrompt23", "2024": "Summer24Prompt24"}
+# JEC version per era. 2024: V5 (2026-07-16 release; V4's L2L3Residual was not updated, JME changes.md)
+JEC_VERSION = {"2022": "V4", "2022EE": "V4", "2023": "V4", "2023BPix": "V4", "2024": "V5"}
+# MET xy correction file per era. 2024: None -- JME has no MET xy correction for 2024
+# (2026-11-19, user: Type-1 PuppiMET only, no xy); met_xy() then returns its input unchanged.
+MET_XY_JSON = {era: f"{JSON_DIR[era]}/met_xyCorrections_{era[:4]}_{era}.json.gz"
+               for era in ("2022", "2022EE", "2023", "2023BPix")}
+MET_XY_JSON["2024"] = None
 # tutorial's representative runs, only for closure against jme_corrections.py
 TUTORIAL_RUN = {"2022": 355065.0, "2022EE": 359022.0}
 
@@ -63,7 +73,7 @@ class Jme:
         self.era, self.is_data = era, is_data
         cs = correctionlib.CorrectionSet.from_file(f"{JSON_DIR[era]}/jet_jerc.json.gz")
         lvl = "DATA" if is_data else "MC"
-        p = f"{TAG[era]}_V4_{lvl}"
+        p = f"{TAG[era]}_{JEC_VERSION[era]}_{lvl}"
         self.l1 = cs[f"{p}_L1FastJet_AK4PFPuppi"]
         self.l2 = cs[f"{p}_L2Relative_AK4PFPuppi"]
         self.l3 = cs[f"{p}_L3Absolute_AK4PFPuppi"]
@@ -79,10 +89,12 @@ class Jme:
             self.smear = correctionlib.CorrectionSet.from_file(smear_json)["JERSmear"]
             self.sf_unc = cs[f"{TAG[era]}_JRV2_MC_SFUncertainty_AK4PFPuppi"]
             self.jes_unc = {s.replace("_{era}", "_year"):
-                            cs[f"{TAG[era]}_V4_MC_Regrouped_{s.format(era=era)}_AK4PFPuppi"]
+                            cs[f"{TAG[era]}_{JEC_VERSION[era]}_MC_Regrouped_{s.format(era=era)}_AK4PFPuppi"]
                             for s in JES_REDUCED}
-        self.metxy = correctionlib.CorrectionSet.from_file(
-            f"{JSON_DIR[era]}/met_xyCorrections_{era[:4]}_{era}.json.gz")["met_xy_corrections"]
+        self.metxy = (None if MET_XY_JSON[era] is None else
+                      correctionlib.CorrectionSet.from_file(MET_XY_JSON[era])["met_xy_corrections"])
+        if self.metxy is None:
+            print(f" JME {era}: no MET xy correction for this era (MET_XY_JSON) -- Type-1 MET only")
 
     # ---------------- JES ----------------
     def jes(self, pt_raw, area, eta, phi, rho, run, residual_run="event"):
@@ -173,7 +185,10 @@ class Jme:
         return ak.to_numpy(np.hypot(px, py)), ak.to_numpy(np.arctan2(py, px))
 
     def met_xy(self, met_pt, met_phi, npv_good):
-        """MET xy correction (PuppiMET, nominal). Returns (pt, phi)."""
+        """MET xy correction (PuppiMET, nominal). Returns (pt, phi); unchanged where the era has
+        no xy correction (MET_XY_JSON None)."""
+        if self.metxy is None:
+            return np.asarray(met_pt), np.asarray(met_phi)
         dtmc = "DATA" if self.is_data else "MC"
         npv = np.asarray(npv_good, dtype=np.float64)
         pt = self.metxy.evaluate("pt", "PuppiMET", self.era, dtmc, "nom", met_pt, met_phi, npv)

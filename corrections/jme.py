@@ -1,6 +1,7 @@
 """JME: jet veto map and the JME-corrected jet/MET columns. The jet veto map is evaluated with the
 jerc-application-tutorial's JvmApplication.apply_jvm_flag (via jme_corrections.jet_veto_flag) on the
-JME jet pt. Jet ID is the nano Jet_jetId bit (bit 2 = tight).
+JME jet pt. Jet ID is the nano Jet_jetId bit (bit 2 = tight); 2024 (NanoAODv15, no Jet_jetId): computed
+from the JME jetid.json into the same convention (JETID_JSON, jet_id_from_json).
 2026-11-12 (user): the nano-jet/MET columns (*_nom: jvm_veto, jet_ht_pt20, num_jets_pt30, jet_leadpt,
 met_pt, met_phi; written since 2026-10-21) are removed; only the JME ones below remain."""
 import sys
@@ -29,6 +30,36 @@ import jme_direct  # noqa: E402
 
 FULL_BRANCHES = sorted(set(jme_direct.BRANCHES + jme_direct.UNCL_BRANCHES + jme_corrections.JVM_BRANCHES))
 FULL_MC_BRANCHES = jme_direct.MC_BRANCHES
+
+# ---------------------------------------------------------------------------------------
+# Jet ID for eras whose nano has no Jet_jetId (NanoAODv15 dropped it): JME "use the Jet ID
+# definition in the matching jetid.json.gz". Same file (byte-identical) and same inputs as the
+# 2024 producer (HDsPhiPiMuProducer::passJetIdTight: multiplicity = ch + ne). It is turned into
+# the nano v12 Jet_jetId convention (2 = tight, 6 = tight + tightLepVeto), so every consumer
+# (b-veto population, jme tight jets, the tutorial's jet veto map selection jetId >= 6) is
+# unchanged.
+# ---------------------------------------------------------------------------------------
+JETID_JSON = {
+    "2024": f"{jme_direct.JME_BASE}/Run3-24CDEReprocessingFGHIPrompt-Summer24-NanoAODv15/2026-07-16/jetid.json.gz",
+}
+JETID_BRANCHES = ["Jet_eta", "Jet_chHEF", "Jet_neHEF", "Jet_chEmEF", "Jet_neEmEF", "Jet_muEF",
+                  "Jet_chMultiplicity", "Jet_neMultiplicity"]
+
+
+def jet_id_from_json(a, era):
+    """Jet_jetId (uint8, nano v12 convention) from JETID_JSON[era] AK4PUPPI_Tight / _TightLeptonVeto."""
+    import correctionlib
+    cs = correctionlib.CorrectionSet.from_file(JETID_JSON[era])
+    counts = ak.num(a["Jet_eta"])
+    flat = {b: ak.to_numpy(ak.flatten(a[b])) for b in JETID_BRANCHES}
+    ch = flat["Jet_chMultiplicity"].astype(np.int64)
+    ne = flat["Jet_neMultiplicity"].astype(np.int64)
+    args = [flat[b].astype(np.float64) for b in JETID_BRANCHES[:6]] + [ch, ne, ch + ne]
+    tight = cs["AK4PUPPI_Tight"].evaluate(*args) > 0.5
+    tlv = cs["AK4PUPPI_TightLeptonVeto"].evaluate(*args) > 0.5
+    if (tlv & ~tight).any():
+        sys.exit(f"jet ID: {int((tlv & ~tight).sum())} jets pass TightLeptonVeto but not Tight")
+    return ak.unflatten((2 * tight + 4 * tlv).astype(np.uint8), counts)
 
 
 def _jet_cols(pt, tight, null):

@@ -77,6 +77,7 @@ CAMPAIGN = {
     "2022EE": "Run3-22EFGSep23-Summer22EE-NanoAODv12",
     "2023": "Run3-23CSep23-Summer23-NanoAODv12",          # data only so far (no 2023 MC)
     "2023BPix": "Run3-23DSep23-Summer23BPix-NanoAODv12",
+    "2024": "Run3-24CDEReprocessingFGHIPrompt-Summer24-NanoAODv15",   # data only so far (no 2024 MC)
 }
 # sample directory -> efficiency-map group (build_btag_efficiency_map.GROUPS minus era).
 # Every sample uses its OWN map. The three W+jets jet bins are separate samples: measured
@@ -120,7 +121,9 @@ NULL = -777.0
 
 MC_ONLY_BRANCHES = {"Pileup_nTrueInt"} | set(btv.MC_BRANCHES) | set(jme.FULL_MC_BRANCHES)
 
-BRANCHES = sorted(set([
+# + btv.branches(tagger) + jme.FULL_BRANCHES, per era (main): NanoAODv15 (2024) has no Jet_jetId
+# (jet-ID inputs read instead) and no RobustParT, v12 no UParT
+BASE_BRANCHES = [
     "run", "luminosityBlock", "event", "Pileup_nTrueInt",
     "mu_pt", "mu_eta", "mu_phi", "mu_charge", "mu_px", "mu_py", "mu_pz",
     "Muon_pt", "Muon_eta", "Muon_phi", "Muon_charge", "Muon_tightId", "Muon_nTrackerLayers",
@@ -129,7 +132,7 @@ BRANCHES = sorted(set([
     "Dsmu_px", "Dsmu_py", "Dsmu_pz", "Dsmu_mass", "Dsmu_pt", "Dsmu_eta", "Dsmu_phi", "Dsmu_Ht",
     "Dsstmu_px", "Dsstmu_py", "Dsstmu_pz", "Dsstmu_mass", "Dsstmu_pt", "Dsstmu_eta", "Dsstmu_phi",
     "Dsstmu_Ht",
-] + btv.BRANCHES + btv.MC_BRANCHES + jme.FULL_BRANCHES + jme.FULL_MC_BRANCHES))
+]
 
 
 def parse_path(path):
@@ -207,12 +210,19 @@ def main():
     if eff_json_jme and not os.path.exists(eff_json_jme):
         sys.exit(f"missing JME efficiency map {eff_json_jme}")
 
-    branches = [b for b in BRANCHES if not (is_data and b in MC_ONLY_BRANCHES)]
+    all_branches = set(BASE_BRANCHES + btv.branches(tagger) + btv.MC_BRANCHES + jme.FULL_BRANCHES
+                       + jme.FULL_MC_BRANCHES)
+    if era in jme.JETID_JSON:   # no Jet_jetId in this nano: read the jet-ID inputs, computed below
+        all_branches = (all_branches - {"Jet_jetId"}) | set(jme.JETID_BRANCHES)
+    branches = [b for b in sorted(all_branches) if not (is_data and b in MC_ONLY_BRANCHES)]
     a = uproot.open(in_path)["Events"].arrays(branches)
     n = len(a)
     print(f" rows: {n}")
     if n == 0:
         sys.exit("empty Events tree -- nothing to correct")
+    if era in jme.JETID_JSON:
+        a["Jet_jetId"] = jme.jet_id_from_json(a, era)
+        print(f" Jet_jetId computed from {jme.JETID_JSON[era]}")
     cols = {b: ak.to_numpy(a[b]) for b in ("run", "luminosityBlock", "event")}
 
     # ---- closure: the W_tmass formula reproduces the stored value ----

@@ -3,7 +3,7 @@
 The weight is btag_weight.cc, a C++ port of compute_btag_event_weight_multi_wp from
 BTV/examples lib/btag_sf.py (BTV has no C++ version; the Python one needs Python >= 3.10),
 compiled through ROOT. One WP ("T"); tagger per era (TAGGERS: 2022 PNet B, 2023 RobustParT B,
-via build_btag_efficiency_map.ERAS). For one WP it is
+2024 UParT B, via build_btag_efficiency_map.ERAS). For one WP it is
 Pi_tagged SF * Pi_untagged (1-SF*eps)/(1-eps). Heavy and light jets are varied together
 (variation_heavy = variation_light), as before. up/down are evaluated with
 ignore_warnings=True, as in the official scripts/validate_btag_sf.py.
@@ -24,17 +24,26 @@ BTAG_WEIGHT_CC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "btag_
 
 POG_DIR = "/cvmfs/cms-griddata.cern.ch/cat/metadata"
 BTV_VERSION = "2025-08-20"
+# campaigns without a BTV_VERSION release; 2024: 2026-10-20 = latest on 2026-11-19 (UParTAK4 WP
+# unchanged since 2025-06-22)
+BTV_VERSION_BY_CAMPAIGN = {"Run3-24CDEReprocessingFGHIPrompt-Summer24-NanoAODv15": "2026-10-20"}
 # tagger -> nano discriminant branch and its BTV correctionlib key prefix
 TAGGERS = {
     "PNet": dict(branch="Jet_btagPNetB", algo="particleNet"),
     "ParT": dict(branch="Jet_btagRobustParTAK4B", algo="robustParticleTransformer"),
+    "UParT": dict(branch="Jet_btagUParTAK4B", algo="UParTAK4"),   # 2024 (NanoAODv15)
 }
 EFF_KEY = "particleNet_efficiency"   # our MC map (build_btag_efficiency_map.py, PNet only)
 WP = "T"
 JET_PT_MIN = 20.0
 
-BRANCHES = ["Jet_pt", "Jet_eta", "Jet_phi", "Jet_jetId", "Ds_eta", "Ds_phi"] + [t["branch"] for t in TAGGERS.values()]
 MC_BRANCHES = ["Jet_hadronFlavour"]
+
+
+def branches(tagger):
+    """Nano branches read here, with only this era's tagger (NanoAODv15 has no RobustParT,
+    v12 no UParT)."""
+    return ["Jet_pt", "Jet_eta", "Jet_phi", "Jet_jetId", "Ds_eta", "Ds_phi", TAGGERS[tagger]["branch"]]
 
 _ROOT = None
 
@@ -52,7 +61,7 @@ def _load_root():
 
 
 def sf_path(campaign):
-    return f"{POG_DIR}/BTV/{campaign}/{BTV_VERSION}/btagging.json.gz"
+    return f"{POG_DIR}/BTV/{campaign}/{BTV_VERSION_BY_CAMPAIGN.get(campaign, BTV_VERSION)}/btagging.json.gz"
 
 
 def sf_set(campaign, wp_tight, tagger):

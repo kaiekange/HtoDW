@@ -60,12 +60,14 @@ import jme_direct  # noqa: E402
 NANO = "/eos/home-k/kakang/H2DW/Analysis/NanoMVA/MC"
 # Era -> JME year key of the jerc-application-tutorial config, the b tagger (btv.TAGGERS) and its
 # tight WP (BTV btagging.json <algo>_wp_values, 2025-08-20; must match nano_phipimu_cff.PNET_WP /
-# PART_WP). 2023 (user, 2026-10-30): RobustParT only. This map builder is PNet-only (2022 MC).
+# PART_WP / UPART_WP). 2023 (user, 2026-10-30): RobustParT only. 2024 (user, 2026-11-12):
+# UParT only, tight WP. This map builder is PNet-only (2022 MC).
 ERAS = {
     "2022":     dict(jme_year="2022Pre",  tagger="PNet", wp_tight=0.6734),
     "2022EE":   dict(jme_year="2022Post", tagger="PNet", wp_tight=0.6915),
     "2023":     dict(jme_year="2023Pre",  tagger="ParT", wp_tight=0.7969),
     "2023BPix": dict(jme_year="2023Post", tagger="ParT", wp_tight=0.7994),
+    "2024":     dict(jme_year="2024",     tagger="UParT", wp_tight=0.4648),
 }
 # Group -> (era, input directories). One map per sample per era.
 GROUPS = {}
