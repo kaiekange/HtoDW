@@ -4,8 +4,9 @@
     python3 condor_submit_make_samples_nano.py <group> [--pieces=...] [--correct] --only-missing
     python3 condor_submit_make_samples_nano.py <group> --region=<zmumu|ttcr> [--pieces=...] [--only-missing]
     <group>: Signal_merged | WtoLNu2Jets_merged | WtoLNu2Jets_SS_merged | TT_merged | TT_SS_merged | DY_merged | DY_SS_merged | Data_OS_merged | Data_SS_merged
-    --year=2023|2024 (default 2022): that year's groups (Data_OS_merged, Data_SS_merged; output under
-    Samples/<year>/, scheduler log / job table tagged <year>_<group>)
+    --year=2023|2024 (default 2022): that year's groups (2023: all but Signal_merged; 2024: Data_*;
+    output under Samples/<year>/, scheduler log / job table tagged <year>_<group>)
+    --no-recoil: passed to every worker (make_samples_nano.NO_RECOIL; first pass of a new year only)
 
 Default: for every piece of the group, rewrite the chunk lists (numeric order of
 output_N, FILES_PER_JOB per chunk), delete that piece's old skim chunks, submit every chunk.
@@ -37,12 +38,14 @@ flags = {a.split("=", 1)[0]: a.split("=", 1)[1] if "=" in a else None
          for a in sys.argv[1:] if a.startswith("--")}
 year = flags.get("--year") or "2022"
 if (len(args) != 1 or year not in msn.GROUPS_BY_YEAR or args[0] not in msn.GROUPS_BY_YEAR[year]
-        or set(flags) - {"--dry-run", "--only-missing", "--pieces", "--correct", "--region", "--year"}):
+        or set(flags) - {"--dry-run", "--only-missing", "--pieces", "--correct", "--region", "--year",
+                         "--no-recoil"}):
     sys.exit(__doc__)
 group = args[0]
 dry_run = "--dry-run" in flags
 only_missing = "--only-missing" in flags
 correct = "--correct" in flags
+no_recoil = "--no-recoil" in flags
 region = flags.get("--region") or "sr"
 if region not in msn.REGIONS or (correct and region not in ("sr", "ttcr")):
     sys.exit(f"--region must be one of {msn.REGIONS}; --correct only with the SR skim or ttcr")
@@ -118,6 +121,8 @@ if year != "2022":
     tag = f"{year}_{tag}"
 if region != "sr":
     tag = f"{region}_{tag}"
+if no_recoil:
+    tag = f"norecoil_{tag}"
 job_table = f"condor_logs/make_samples_nano/{tag}_jobs.txt"
 with open(job_table, "w") as f:
     f.write("\n".join(f"{lp} {out}" for lp, out in jobs) + "\n")
@@ -127,7 +132,7 @@ if os.path.exists(scheduler_log):
 
 submit_description = f"""
 executable = run_make_samples_nano.sh
-arguments = $(LIST) $(OUT){" --correct" if correct else ""}{f" --region={region}" if region != "sr" else ""}
+arguments = $(LIST) $(OUT){" --correct" if correct else ""}{f" --region={region}" if region != "sr" else ""}{" --no-recoil" if no_recoil else ""}
 log = {scheduler_log}
 JobBatchName = make_samples_nano_{tag}
 request_cpus = 1

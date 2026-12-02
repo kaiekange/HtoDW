@@ -22,7 +22,11 @@ events, DY shown = odd events x 2; per-cell closure binned on reco quantities fo
 Selection and weights: zmumu skim, phi20, 76 < M(mumu) < 106, OS data; MC = skim weight x BR rw (DY also x
 DY jet-bin SF, common values; only the 0J/1J/2J mixture inside a cell matters).
 
-    python3 recoil_zmumu.py          (conda ds_dnn) maps + figures
+    python3 recoil_zmumu.py [--year=2022|2023]     (conda ds_dnn) maps + figures
+--year (2026-12-02, default 2022): Samples/<year>/CR/zmumu(_recoil), that year's eras. FIRST DERIVATION of a year:
+the zmumu DY skim was made with make_samples_nano --no-recoil (every DY piece of DY_merged_meta.json has
+recoil_map_sha1 = NO_RECOIL); then the map must not exist yet (or be identical) and the check is skim met_pt_corr ==
+its pre-recoil MET. Figure names: per era as before; the all-era final figure gets _<year> for years other than 2022.
 Figures MVA/figures/sf/cr_zmumu_recoil_{met,mt,met_qtsplit,uperp}_<era>.png,
 cr_zmumu_recoil_cells_{xpar,uperp,met}_<era>.png, cr_zmumu_jme_recoil_final[_<era>].png
 """
@@ -34,6 +38,7 @@ import uproot
 
 import make_samples_nano as msn
 
+YEAR = "2022"   # set from --year in __main__ (set_year)
 SAMPLES = "/eos/home-k/kakang/H2DW/Analysis/NanoMVA/Samples/2022"
 CR = f"{SAMPLES}/CR/zmumu"
 OUT = f"{SAMPLES}/CR/zmumu_recoil"
@@ -45,6 +50,26 @@ NJ_LAB = ("N$_{jet}\\leq$1", "N$_{jet}$=2", "N$_{jet}\\geq$3")
 UB = np.arange(-300, 300 + 1e-9, 1.0)
 MIN_DATA = 200   # cells with fewer data events use the N_jet-inclusive CDFs of their q_T bin
 ERAS = (("2022", 1), ("2022EE", 2))
+ERAS_BY_YEAR = {"2022": (("2022", 1), ("2022EE", 2)), "2023": (("2023", 3), ("2023BPix", 4))}
+
+
+def set_year(year):
+    global YEAR, SAMPLES, CR, OUT, ERAS
+    if year not in ERAS_BY_YEAR:
+        sys.exit(f"--year must be one of {sorted(ERAS_BY_YEAR)}")
+    YEAR, ERAS = year, ERAS_BY_YEAR[year]
+    SAMPLES = f"/eos/home-k/kakang/H2DW/Analysis/NanoMVA/Samples/{year}"
+    CR, OUT = f"{SAMPLES}/CR/zmumu", f"{SAMPLES}/CR/zmumu_recoil"
+
+
+def dy_skim_no_recoil():
+    """True if every DY piece of the zmumu DY_merged was skimmed with --no-recoil, False if none was."""
+    import json
+    with open(f"{CR}/DY_merged_meta.json") as f:
+        shas = {p["recoil_map_sha1"] for p in json.load(f)}
+    if msn.NO_RECOIL in shas and len(shas) > 1:   # (one real map per era is normal)
+        sys.exit(f"{CR}/DY_merged_meta.json: pieces with and without recoil {shas}")
+    return shas == {msn.NO_RECOIL}
 COMPS = ("xpar", "uperp")
 
 
@@ -156,8 +181,10 @@ def main():
     plt.style.use(hep.style.CMS)
     sys.path.insert(0, "/afs/cern.ch/work/k/kakang/H2DW/CMSSW_15_0_5/src/analysis/DNN")
     import common
-    if common.SAMPLES_DIR != SAMPLES:
+    if YEAR == "2022" and common.SAMPLES_DIR != SAMPLES:
         sys.exit("SAMPLES differs from common.SAMPLES_DIR")
+    first = dy_skim_no_recoil()
+    print(f"{YEAR}: zmumu DY skim {'WITHOUT recoil (first derivation)' if first else 'with recoil maps'}")
     S = {g: read(g) for g in GROUPS}
     final = {"Data": [], "TT": [], "DY": []}
     os.makedirs(OUT, exist_ok=True)
@@ -175,11 +202,13 @@ def main():
             print(f"{era}: re-derived map identical to {path}")
         else:
             np.savez(path, **P)
-        dev = np.abs(correct(P, Y)[0] - Y["met_pt_skim"])
+        ref = Y["met_pt_corr_prerecoil"] if first else correct(P, Y)[0]
+        dev = np.abs(ref - Y["met_pt_skim"])
         if dev.max() > 1e-3:
-            sys.exit(f"{era}: DY skim met_pt_corr differs from the map by up to {dev.max():.3g} GeV")
+            sys.exit(f"{era}: DY skim met_pt_corr differs from the {'pre-recoil MET' if first else 'map'} "
+                     f"by up to {dev.max():.3g} GeV")
         out_rng = sum(int(((Y[c] <= UB[0]) | (Y[c] >= UB[-1])).sum()) for c in COMPS)
-        print(f"{era}: DY skim met_pt_corr == map (max |d| {dev.max():.2g} GeV); DY components outside [{UB[0]:.0f}, {UB[-1]:.0f}] "
+        print(f"{era}: DY skim met_pt_corr == {'pre-recoil MET' if first else 'map'} (max |d| {dev.max():.2g} GeV); DY components outside [{UB[0]:.0f}, {UB[-1]:.0f}] "
               f"(left unchanged): {out_rng}; fallback cells (N_jet x q_T):\n{P['fallback'].astype(int)}\n"
               f"data per cell:\n{P['n_data']}")
 
@@ -207,7 +236,7 @@ def main():
         final["DY"].append(final_cols(Yo, *new, Yo["w"]))
         final_figure(f"cr_zmumu_jme_recoil_final_{era}", {k: [x[-1]] for k, x in final.items()}, lumi, era)
     lumi_all = sum(common.ERAS[e]["lumi_pb"] for _, e in ERAS) / 1000.0
-    final_figure("cr_zmumu_jme_recoil_final", final, lumi_all, None)
+    final_figure("cr_zmumu_jme_recoil_final" + ("" if YEAR == "2022" else f"_{YEAR}"), final, lumi_all, None)
 
 
 def uperp_figure(era, lumi, D, T, Yo, new):
@@ -431,7 +460,9 @@ def stack_figure(fname, q, xlab, panels, D, T, Yo, lumi, title):
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if a == []:
+    years = [x.split("=", 1)[1] for x in a if x.startswith("--year=")]
+    if len(years) == len(a) <= 1:
+        set_year(years[0] if years else "2022")
         main()
     else:
         sys.exit(__doc__)

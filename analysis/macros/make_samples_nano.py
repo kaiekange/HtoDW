@@ -24,8 +24,9 @@ Two modes, driven by condor_submit_make_samples_nano.py:
       piece sums) and asserts merged entries == sum of selected rows.
       Run with plain python3 on lxplus (no cmsenv: system hadd + user-site uproot), e.g.
       python3 make_samples_nano.py merge DY_merged --region=zmumu
-      --year=2023|2024 (default 2022): that year's groups (Data_OS_merged, Data_SS_merged), written to
-      Samples/<year>/ (Samples/<year>/ since 2026-11-12; workers derive the year from the era).
+      --year=2023|2024 (default 2022): that year's groups (2023: all but Signal_merged; 2024: Data_*),
+      written to Samples/<year>/ (since 2026-11-12; workers derive the year from the era).
+      --no-recoil (worker and merge): see NO_RECOIL; only for the first pass of a new year.
 
 SELECTION (friend columns), plus the phi window:
     pass_mu_nom & pass_muveto & ~jme_jvm_veto & (jme_n_bjet == 0) & (|phi_mass - M_PHI| < PHI_WIN)
@@ -213,7 +214,13 @@ GROUPS = {   # 2022 (the default year)
 }
 GROUPS_BY_YEAR = {
     "2022": GROUPS,
-    "2023": {   # data only so far (no 2023 MC)
+    "2023": {   # no 2023 signal MC (user 2026-12-02: later); no ttbar _ext1 in 2023
+        "WtoLNu2Jets_merged": [(e, s) for e in ("2023", "2023BPix") for s in WJETS_BIN],
+        "WtoLNu2Jets_SS_merged": [(e, s) for e in ("2023", "2023BPix") for s in WJETS_SS_BIN],
+        "TT_merged": [(e, s) for e in ("2023", "2023BPix") for s in TT_DECAY if "_ext1" not in s],
+        "TT_SS_merged": [(e, s) for e in ("2023", "2023BPix") for s in TT_SS_DECAY if "_ext1" not in s],
+        "DY_merged": [(e, s) for e in ("2023", "2023BPix") for s in DY_BIN],
+        "DY_SS_merged": [(e, s) for e in ("2023", "2023BPix") for s in DY_SS_BIN],
         "Data_OS_merged": [(e, data_task(t, False)) for e in ("2023", "2023BPix") for t in DATA_TASKS[e]],
         "Data_SS_merged": [(e, data_task(t, True)) for e in ("2023", "2023BPix") for t in DATA_TASKS[e]],
     },
@@ -281,6 +288,11 @@ N_JME_VARIATIONS = 26   # 11 JES sources x 2 + JER x 2 + uncl x 2
 # under the JEC/unclustered variations), so they are NOT comparable with the nominal met_*_corr.
 RECOIL_DIR = {y: f"{SAMPLES_BASE}/{y}/CR/zmumu_recoil" for y in YEARS}   # maps per year
 GEN_V_COLS = ("gen_V_px", "gen_V_py", "gen_Vvis_px", "gen_Vvis_py")
+# --no-recoil (2026-12-02, first pass of a new year, before its recoil maps exist): samples with a
+# reference boson get met_*_corr = the pre-recoil values (gen_V_* still written, recoil_zmumu.py needs
+# them); their chunk meta carries recoil_map_sha1 = NO_RECOIL, and merge accepts such chunks only with
+# --no-recoil (and then no chunk with a real map).
+NO_RECOIL = "NO_RECOIL"
 
 _IDX_RE = re.compile(r"(?:output|nano)_(\d+)\.root$")
 
@@ -581,7 +593,7 @@ def recoil_correct(P, njet, qx, qy, vx, vy, met_px, met_py):
     return -(ux + vx), -(uy + vy)
 
 
-def worker(list_path, out_path, correct=False, region="sr"):
+def worker(list_path, out_path, correct=False, region="sr", no_recoil=False):
     # numpy/uproot only here and in merge(): the submit script imports this module from
     # lxplus's native python, which has neither.
     import numpy as np
@@ -629,7 +641,9 @@ def worker(list_path, out_path, correct=False, region="sr"):
             tags["jet_bin"] = WJETS_BIN[sample]
     kind = 0 if is_data else gen_boson_kind(sample)
     recoil_path = recoil_sha1 = recoil_P = None
-    if kind:
+    if kind and no_recoil:
+        recoil_sha1 = NO_RECOIL
+    elif kind:
         recoil_path = f"{RECOIL_DIR[ERA_YEAR[era]]}/recoil_{era}.npz"
         if not os.path.exists(recoil_path):
             sys.exit(f"missing recoil map {recoil_path}")
@@ -743,9 +757,12 @@ def worker(list_path, out_path, correct=False, region="sr"):
             sys.exit(f"{nano_path}: W_tmass formula does not reproduce the friend's jme_W_tmass")
         if kind:
             g = gen_boson_cols(gen[sel], kind)
-            px, py = recoil_correct(recoil_P, out["num_jets_pt30_corr"], g["gen_V_px"], g["gen_V_py"],
-                                    g["gen_Vvis_px"], g["gen_Vvis_py"], mpt0 * np.cos(mphi0), mpt0 * np.sin(mphi0))
-            mpt, mphi = np.hypot(px, py), np.arctan2(py, px)
+            if no_recoil:
+                mpt, mphi = mpt0, mphi0
+            else:
+                px, py = recoil_correct(recoil_P, out["num_jets_pt30_corr"], g["gen_V_px"], g["gen_V_py"],
+                                        g["gen_Vvis_px"], g["gen_Vvis_py"], mpt0 * np.cos(mphi0), mpt0 * np.sin(mphi0))
+                mpt, mphi = np.hypot(px, py), np.arctan2(py, px)
             for c in GEN_V_COLS:
                 out[c] = g[c].astype(np.float32)
         else:
@@ -776,7 +793,8 @@ def worker(list_path, out_path, correct=False, region="sr"):
                 # columns of the friend (jme.full_columns); models trained before must not
                 # score these samples.
                 jme_applied=True, jme_variations=jme_vars,
-                # 2026-11-12: recoil calibration of the nominal MET (None = sample not corrected)
+                # 2026-11-12: recoil calibration of the nominal MET (None = sample not corrected;
+                # NO_RECOIL = would be corrected, skipped with --no-recoil)
                 recoil_kind=kind, recoil_map=recoil_path, recoil_map_sha1=recoil_sha1)
     if region != "sr":
         meta.update(region=region, phi_win=None,
@@ -819,7 +837,7 @@ def worker(list_path, out_path, correct=False, region="sr"):
 
 
 # ---------------------------------------------------------------- merge
-def merge(group, region="sr", year="2022"):
+def merge(group, region="sr", year="2022", no_recoil=False):
     import uproot
 
     if region not in REGIONS:
@@ -862,6 +880,10 @@ def merge(group, region="sr", year="2022"):
                 continue
             if "recoil_map_sha1" not in m:
                 problems.append(f"{jp}: written before the 2026-11-12 recoil skim, re-run it")
+                continue
+            if (m["recoil_map_sha1"] == NO_RECOIL) != (no_recoil and m["recoil_kind"] != 0):
+                problems.append(f"{jp}: recoil_map_sha1={m['recoil_map_sha1']}, merge "
+                                f"{'with' if no_recoil else 'without'} --no-recoil")
                 continue
             recoil_shas.setdefault(era, set()).add(m["recoil_map_sha1"])
             if m["root_written"]:
@@ -917,19 +939,20 @@ def merge(group, region="sr", year="2022"):
 
 
 def main():
-    argv = [a for a in sys.argv[1:] if not a.startswith(("--region=", "--year="))]
+    no_recoil = "--no-recoil" in sys.argv[1:]
+    argv = [a for a in sys.argv[1:] if not a.startswith(("--region=", "--year=")) and a != "--no-recoil"]
     regions = [a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--region=")]
     region = regions[-1] if regions else "sr"
     years = [a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--year=")]
     year = years[-1] if years else "2022"
     if len(argv) in (3, 4) and argv[0] == "worker" and argv[3:] in ([], ["--correct"]):
-        worker(argv[1], argv[2], correct=len(argv) == 4, region=region)
+        worker(argv[1], argv[2], correct=len(argv) == 4, region=region, no_recoil=no_recoil)
     elif len(argv) == 2 and argv[0] == "merge":
-        merge(argv[1], region, year)
+        merge(argv[1], region, year, no_recoil)
     else:
-        sys.exit("usage: make_samples_nano.py worker <list.txt> <out.root> [--correct] [--region=R]\n"
-                 "       make_samples_nano.py merge <" + "|".join(GROUPS) + "> [--region=R] [--year=Y]\n"
-                 f"       R in {REGIONS}, default sr; Y in {YEARS}, default 2022 (2023, 2024: Data_* only)")
+        sys.exit("usage: make_samples_nano.py worker <list.txt> <out.root> [--correct] [--region=R] [--no-recoil]\n"
+                 "       make_samples_nano.py merge <" + "|".join(GROUPS) + "> [--region=R] [--year=Y] [--no-recoil]\n"
+                 f"       R in {REGIONS}, default sr; Y in {YEARS}, default 2022 (2023: no Signal; 2024: Data_* only)")
 
 
 if __name__ == "__main__":

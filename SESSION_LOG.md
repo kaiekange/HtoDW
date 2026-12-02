@@ -2,6 +2,24 @@
 
 从 CLAUDE.md 移出的旧 session 记录，原文未改。CLAUDE.md 只保留最近两次。
 
+## 上一 Session (2026-11-17)
+
+### 2025 data 移植到 CMSSW_15_0_10、输出改到 T2_BE_IIHE；15_0_2/15_0_10 进 git
+
+- CERNBox（T3_CH_CERNBOX）逻辑配额 1 TB、已用 607 GB；按每输入事例输出（2023 52 B、2024 44 B）估 2025 约 150–220 GB、2026 约 65–220 GB
+  （2026C 平均事例 17 kB、其他约 59 kB，原因未查）→ **用户定**：2025 输出到 T2_BE_IIHE，2024 及以前留 EOS。
+- **用户定**：CMSSW_15_0_10，14 个 dataset（Run2025C–G PromptReco，C/F 含 -v2，不要 B），GT 全是 `150X_dataRun3_Prompt_v1`（edmProvDump 核对），
+  golden `Cert_Collisions2025_391658_398903_Golden.json`。b-tag 只有 UParTAK4，WP 与 2024 相同；jetid.json 与 2024 逐字节相同。
+- 修了 `submitData.sh` 任务名 bug（PromptReco-v2 的版本在 dataset 尾，C/F v1/v2 会撞名）；era Run3_2025；storageSite T2_BE_IIHE；内存保持 3000（单核上限）。
+- smoke：2025D OS 整文件 34313 → 161 行（0.47%）、RSS 2.24 GB；2025G SS（15_0_15_patch1 写的数据）8000 → 57 行，读取无错；jet ID/b-score 检查全过。
+- git：HtoDW 新 branch `CMSSW_15_0_2`（`df18c99`，基于 CMSSW_13_0_13）、`CMSSW_15_0_10`（`38f0de2`），都已 push。
+- 2024：按 EOS 文件数 22456 job 缺 6 个。我的 `crab status` 因 myproxy 委托过期不能用。**用户已开始交 2025 CRAB。**
+- 待做：2025 验收；下游 `make_samples_nano.py` 读 IIHE（xrootd，系统 5.9.8 有 GSI bug）；2025 corrections；2026 移植（16_0_x、Muon0–3）。详见 memory `project_data_datasets_2022_2026`。
+
+### 我犯的错
+1. smoke 的等待循环用 `pgrep -f run_smoke.sh`，匹配到自己 → smoke 14:01 跑完，我到 14:43 用户问才发现。
+2. 建议 `maxMemoryMB=4000` 时没看模板里已写的"3500 在 submit 时被拒"，被用户指出。
+
 ## 上一 Session (2026-11-13)
 
 ### 2024 data CRAB 查状态 + 一次 resubmit（无代码改动）

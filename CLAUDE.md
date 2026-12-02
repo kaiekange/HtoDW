@@ -80,7 +80,28 @@ keeps only the highest-Ds_pt candidate, so the nano has one row per event. GenTa
 - Input MiniAOD on XRootD: `root://maite.iihe.ac.be//store/user//kakang/Analysis/ggHtoDsW_phipi/` (DsstW: `ggHtoDsstW_phipi/`; `output_188` there is bad and is skipped in the config)
 - Nano outputs: `/eos/home-k/kakang/H2DW/Analysis/NanoMVA/{MC,Data}/`; merged skims: `NanoMVA/Samples/<year>/` (since 2026-11-12: `2022/` = 2022+2022EE, all groups; `2023/` = 2023+2023BPix, data only; group/file names identical, `common.SAMPLES_DIR` = `Samples/2022`)
 
-## Last Session (2026-12-01)
+## Last Session (2026-12-02)
+
+### 2023 MC：坏 job 两边删、全量验收；Corrections 接 2023 MC；首轮 SR（--no-recoil）完成
+
+- **2023 MC 坏 job**：1201 原前缀重交 99 个只救回 9 个 JOBID → **用户定：剩下 52 个 JOBID 两边删、不再试**（名单 13_0_13 `condor/condor_logs/MC2023_bad_jobs_dropped_20261202.txt`）。
+  全量验收（condor，一次性脚本已删）0 问题；未删样本 genEventCount = DAS 逐位，删过的保留 95.1–99.5%。
+- **用户定**：JER 2023 `Summer23Prompt23_RunCv1234_JRV3_MC`、BPix `Summer23BPixPrompt23_RunD_JRV3_MC`（JME 2026-07-15 目录；各 era tag 见 memory `reference_jer_tags_per_era`）；
+  W+jets 2023 截面同 2022；MC 光度 17.981 / 9.516 fb⁻¹；**2023 信号 MC 先不做**；DY jet-bin SF 用 2023 zmumu 拟合、**拟完和 2022 比较**。
+- **Corrections**（branch corrections）：jme_direct 2023 → 2026-07-15 + `JER_TAG`；lum 2023 PU key；btv/效率图 builder 按 era tagger（ParT）；normalization 2023 lumi、ext1 只并 2022；
+  新 `condor/condor_submit_normalization.py`。回归：2022 MC 和 2023/2023BPix/2024 data 的 friend、builder 计数、skim worker 新旧逐位相同。32 张效率图、32 个 normalization.json 已写。
+- **15_0_5**：`make_samples_nano` 加 2023 MC 组（无 ext1/信号）和 `--no-recoil`（首轮用，meta 标 NO_RECOIL，merge 不许混）；`recoil_zmumu.py`/`fit_dy_jetbin_zmumu.py` 加 `--year`（2022 默认不变）。
+- **首轮 SR `--correct`**（DY/W `--no-recoil`）230 job 全 rv0。第一次 230 个一次全交 → batch 节点读 EOS FUSE 大量 `OSError [Errno 5]`（文件在 lxplus 可读）→ 用户叫删；**用户："一个一个交"** → 逐组交后 0 失败。
+  zmumu（OS，DY → TT → W）进行中，DY 20368987 在跑。condor 现在把 1 核 4 GB 自动改为 2 核 6 GB。
+- 下一步：zmumu TT/W → merge `--no-recoil` → `fit_dy_jetbin_zmumu.py --year=2023` 和 2022 比给用户 → `common.DY_JETBIN_SF` 按 era（改法待用户定）→ `recoil_zmumu.py --year=2023` → 第二轮带 map 重跑 SR+zmumu、SS zmumu → merge。
+  详见 memory `project_2023_mc_downstream`。2025 OS：Muon1 2025D 又 1 个 8901 已 resubmit，其余 13 任务 100%。
+
+### 我犯的错
+1. 230 个 skim job 一次全交，没按分批规则。
+2. 重交时把同名的旧 job log（AFS 缓存）当成新一轮的 I/O 错误，hold 了正常 job（已 release、已更正）；判失败要只看 scheduler log。
+3. 两次等待脚本误报：只数 005 漏看 004 requeued；正则 `return value 0$` 没匹配 `(return value 0)`。
+
+## 上一 Session (2026-12-01)
 
 ### lxplus8 停用 → el8 release 的 condor job 包 cmssw-el8；2025 OS CRAB 重交；2023 MC 99 个坏 job 重交；补 push
 
@@ -93,21 +114,3 @@ keeps only the highest-Ds_pt candidate, so the nano has one row per event. GenTa
 - 2022/2023/2024 data 的 merged 用 ROOT 打开核对过（2023/2024 行数 = 记录）。
 - 1118–19 没写 session 记录，内容：2023 TT/DY MC 提交、2024 data 完整性检查（`check_data_outputs.py`）和下游（corrections、`Samples/2024` SR+zmumu）。代码这次一起 push。
 - 待做：2023 MC 验收（log + OS/SS genEventCount + DAS）与下游；2025 OS 验收（IIHE 文件数）、2025 下游；2024/2025 MC 没有；`Analysis/smoke_el8wrap/` 待用户说删。
-
-## 上一 Session (2026-11-17)
-
-### 2025 data 移植到 CMSSW_15_0_10、输出改到 T2_BE_IIHE；15_0_2/15_0_10 进 git
-
-- CERNBox（T3_CH_CERNBOX）逻辑配额 1 TB、已用 607 GB；按每输入事例输出（2023 52 B、2024 44 B）估 2025 约 150–220 GB、2026 约 65–220 GB
-  （2026C 平均事例 17 kB、其他约 59 kB，原因未查）→ **用户定**：2025 输出到 T2_BE_IIHE，2024 及以前留 EOS。
-- **用户定**：CMSSW_15_0_10，14 个 dataset（Run2025C–G PromptReco，C/F 含 -v2，不要 B），GT 全是 `150X_dataRun3_Prompt_v1`（edmProvDump 核对），
-  golden `Cert_Collisions2025_391658_398903_Golden.json`。b-tag 只有 UParTAK4，WP 与 2024 相同；jetid.json 与 2024 逐字节相同。
-- 修了 `submitData.sh` 任务名 bug（PromptReco-v2 的版本在 dataset 尾，C/F v1/v2 会撞名）；era Run3_2025；storageSite T2_BE_IIHE；内存保持 3000（单核上限）。
-- smoke：2025D OS 整文件 34313 → 161 行（0.47%）、RSS 2.24 GB；2025G SS（15_0_15_patch1 写的数据）8000 → 57 行，读取无错；jet ID/b-score 检查全过。
-- git：HtoDW 新 branch `CMSSW_15_0_2`（`df18c99`，基于 CMSSW_13_0_13）、`CMSSW_15_0_10`（`38f0de2`），都已 push。
-- 2024：按 EOS 文件数 22456 job 缺 6 个。我的 `crab status` 因 myproxy 委托过期不能用。**用户已开始交 2025 CRAB。**
-- 待做：2025 验收；下游 `make_samples_nano.py` 读 IIHE（xrootd，系统 5.9.8 有 GSI bug）；2025 corrections；2026 移植（16_0_x、Muon0–3）。详见 memory `project_data_datasets_2022_2026`。
-
-### 我犯的错
-1. smoke 的等待循环用 `pgrep -f run_smoke.sh`，匹配到自己 → smoke 14:01 跑完，我到 14:43 用户问才发现。
-2. 建议 `maxMemoryMB=4000` 时没看模板里已写的"3500 在 submit 时被拒"，被用户指出。
