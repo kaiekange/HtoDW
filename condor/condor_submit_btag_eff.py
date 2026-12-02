@@ -17,9 +17,15 @@ ALL_GROUPS = [f"{s}_{e}" for e in ("2022", "2022EE")
                         "WtoLNu2Jets_0J_SS", "WtoLNu2Jets_1J_SS", "WtoLNu2Jets_2J_SS",
                         "TTto2L2Nu", "TTtoLNu2Q", "TTto2L2Nu_SS", "TTtoLNu2Q_SS", "DYto2L2Jets_0J", "DYto2L2Jets_1J", "DYto2L2Jets_2J",
                         "DYto2L2Jets_0J_SS", "DYto2L2Jets_1J_SS", "DYto2L2Jets_2J_SS")]
+# 2023 / 2023BPix: backgrounds only (no 2023 signal MC)
+ALL_GROUPS += [f"{s}_{e}" for e in ("2023", "2023BPix") for s in
+               ("WtoLNu2Jets", "WtoLNu2Jets_0J", "WtoLNu2Jets_1J", "WtoLNu2Jets_2J",
+                "WtoLNu2Jets_0J_SS", "WtoLNu2Jets_1J_SS", "WtoLNu2Jets_2J_SS",
+                "TTto2L2Nu", "TTtoLNu2Q", "TTto2L2Nu_SS", "TTtoLNu2Q_SS", "DYto2L2Jets_0J", "DYto2L2Jets_1J", "DYto2L2Jets_2J",
+                "DYto2L2Jets_0J_SS", "DYto2L2Jets_1J_SS", "DYto2L2Jets_2J_SS")]
 JME = "--jme" in sys.argv[1:]
 ARGV = [x for x in sys.argv[1:] if x != "--jme"]
-DEFAULT = [g for g in ALL_GROUPS if not g.startswith("WtoLNu2Jets_2022")] if JME else ALL_GROUPS
+DEFAULT = [g for g in ALL_GROUPS if not g.startswith(("WtoLNu2Jets_2022", "WtoLNu2Jets_2023"))] if JME else ALL_GROUPS
 GROUPS = ARGV if ARGV else DEFAULT
 for g in GROUPS:
     if g not in ALL_GROUPS:

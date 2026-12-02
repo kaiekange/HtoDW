@@ -33,7 +33,14 @@ TAGGERS = {
     "ParT": dict(branch="Jet_btagRobustParTAK4B", algo="robustParticleTransformer"),
     "UParT": dict(branch="Jet_btagUParTAK4B", algo="UParTAK4"),   # 2024 (NanoAODv15)
 }
-EFF_KEY = "particleNet_efficiency"   # our MC map (build_btag_efficiency_map.py, PNet only)
+
+
+def eff_key(tagger):
+    """Correction name in our MC efficiency map (build_btag_efficiency_map.py): <algo>_efficiency
+    (PNet: particleNet_efficiency, as in the 2022 maps)."""
+    return f"{TAGGERS[tagger]['algo']}_efficiency"
+
+
 WP = "T"
 JET_PT_MIN = 20.0
 
@@ -93,8 +100,6 @@ def weights(a, campaign, btv, eff_json, nb, tagger, pt=None, sf_vars=("nom", "up
     sf_vars: subset of nom/up/down to compute. stale="count": do not exit on jets in eps=0/1
     bins (JME variations: jets move across pt bins of the nominal map; the official function
     then sets that event's weight to 1); the count is returned as cols["n_stale"]."""
-    if tagger != "PNet":
-        sys.exit(f"b-tag weight: the MC efficiency map is PNet only, tagger {tagger} not implemented")
     algo = TAGGERS[tagger]["algo"]
     jpt = a["Jet_pt"] if pt is None else pt
     m = scored_jets(a, jpt)
@@ -107,7 +112,7 @@ def weights(a, campaign, btv, eff_json, nb, tagger, pt=None, sf_vars=("nom", "up
     # A map built on this sample's own jets has no untagged jet in an eps=1 bin and no tagged
     # jet in an eps=0 bin. Either one means the map is stale (nano changed after the map was
     # built); the BTV function would then return 1 for the whole event or fail its check.
-    eps = correctionlib.CorrectionSet.from_file(eff_json)[EFF_KEY].evaluate(WP, flav, np.abs(eta), pt)
+    eps = correctionlib.CorrectionSet.from_file(eff_json)[eff_key(tagger)].evaluate(WP, flav, np.abs(eta), pt)
     tag = disc > btv[f"{algo}_wp_values"].evaluate(WP)
     n_bad = int(((eps >= 1.0) & ~tag).sum() + ((eps <= 0.0) & tag).sum())
     if n_bad and stale == "exit":
@@ -116,7 +121,7 @@ def weights(a, campaign, btv, eff_json, nb, tagger, pt=None, sf_vars=("nom", "up
     R = _load_root()
     wps = R.std.vector["std::string"]()
     wps.push_back(WP)
-    bw = R.BtagWeight(sf_path(campaign), eff_json, algo, EFF_KEY, wps)
+    bw = R.BtagWeight(sf_path(campaign), eff_json, algo, eff_key(tagger), wps)
     rv = R.VecOps.AsRVec
     cols = {} if stale == "exit" else {"n_stale": n_bad}
     for suffix, s in (("nom", "central"), ("up", "up"), ("down", "down")):

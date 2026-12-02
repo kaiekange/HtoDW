@@ -65,7 +65,8 @@ import numpy as np
 import uproot
 
 NANO = "/eos/home-k/kakang/H2DW/Analysis/NanoMVA/MC"
-LUMI_PB = {"2022": 7990.0, "2022EE": 26680.0}
+LUMI_PB = {"2022": 7990.0, "2022EE": 26680.0,
+           "2023": 17981.0, "2023BPix": 9516.0}   # 2023: user, 2026-11-12 (data) / 2026-12-02 (MC)
 XSEC_PB = {
     "WtoLNu2Jets_0J_H_phipimu_GenTag": 51846.0,
     "WtoLNu2Jets_1J_H_phipimu_GenTag": 8860.0,
@@ -100,6 +101,8 @@ SIGNALS = ("Signal_DsW_H_phipimu", "Signal_DsstW_H_phipimu")
 # _ext1 datasets are the same process with more events, so they share one denominator
 # (sum of genEventSumw over every dir of the group). Each dir's normalization.json then
 # carries the same norm, and an event gets the same weight whichever dir it is in.
+# Only 2022 / 2022EE have the _ext1 productions (2023 has none).
+EXT1_ERAS = ("2022", "2022EE")
 NORM_GROUP = {}
 for _tt in ("TTto2L2Nu", "TTtoLNu2Q"):
     for _ss in ("", "_SS"):
@@ -142,7 +145,7 @@ def main():
         era, sample = target.strip("/").split("/")
         if era not in LUMI_PB or sample not in XSEC_PB:
             sys.exit(f"unknown era/sample {target!r}")
-        norm_dirs = NORM_GROUP.get(sample, [sample])
+        norm_dirs = NORM_GROUP.get(sample, [sample]) if era in EXT1_ERAS else [sample]
         if len({XSEC_PB[d] for d in norm_dirs}) != 1:
             sys.exit(f"{target}: dirs {norm_dirs} of one normalisation group have different xsec")
         files = []

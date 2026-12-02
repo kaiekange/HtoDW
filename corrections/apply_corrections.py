@@ -75,7 +75,7 @@ import muo  # noqa: E402
 CAMPAIGN = {
     "2022": "Run3-22CDSep23-Summer22-NanoAODv12",
     "2022EE": "Run3-22EFGSep23-Summer22EE-NanoAODv12",
-    "2023": "Run3-23CSep23-Summer23-NanoAODv12",          # data only so far (no 2023 MC)
+    "2023": "Run3-23CSep23-Summer23-NanoAODv12",
     "2023BPix": "Run3-23DSep23-Summer23BPix-NanoAODv12",
     "2024": "Run3-24CDEReprocessingFGHIPrompt-Summer24-NanoAODv15",   # data only so far (no 2024 MC)
 }

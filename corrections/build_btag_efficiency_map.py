@@ -54,6 +54,7 @@ import numpy as np
 import uproot
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import btv  # noqa: E402
 import jme_corrections as jme  # noqa: E402
 import jme_direct  # noqa: E402
 
@@ -61,7 +62,8 @@ NANO = "/eos/home-k/kakang/H2DW/Analysis/NanoMVA/MC"
 # Era -> JME year key of the jerc-application-tutorial config, the b tagger (btv.TAGGERS) and its
 # tight WP (BTV btagging.json <algo>_wp_values, 2025-08-20; must match nano_phipimu_cff.PNET_WP /
 # PART_WP / UPART_WP). 2023 (user, 2026-10-30): RobustParT only. 2024 (user, 2026-11-12):
-# UParT only, tight WP. This map builder is PNet-only (2022 MC).
+# UParT only, tight WP. The map counts the era's tagger (btv.TAGGERS branch) and names its
+# correction btv.eff_key(tagger) (PNet: particleNet_efficiency, as before).
 ERAS = {
     "2022":     dict(jme_year="2022Pre",  tagger="PNet", wp_tight=0.6734),
     "2022EE":   dict(jme_year="2022Post", tagger="PNet", wp_tight=0.6915),
@@ -104,7 +106,7 @@ _PT_EDGES = [20., 30., 50., 70., 100., 140., 200., 300., 600., 1000.]
 _FLAVORS = [0, 4, 5]
 
 BRANCHES = sorted(set(jme.JET_BRANCHES + [
-    "Jet_jetId", "Jet_btagPNetB", "Jet_hadronFlavour", "Ds_eta", "Ds_phi"]))
+    "Jet_jetId", "Jet_hadronFlavour", "Ds_eta", "Ds_phi"]))
 
 
 def veto_jet_mask(a, pt_corr):
@@ -116,14 +118,15 @@ def veto_jet_mask(a, pt_corr):
             & (pt_corr >= JET_PT_MIN))
 
 
-def accumulate(files, wp_tight, jme_era=None):
+def accumulate(files, wp_tight, tagger, jme_era=None):
     """Per-flavour (total, pass) counts on the (abseta, pt) grid, summed over files."""
     shape = (len(_ABSETA_EDGES) - 1, len(_PT_EDGES) - 1)
     total = {f: np.zeros(shape) for f in _FLAVORS}
     passed = {f: np.zeros(shape) for f in _FLAVORS}
     n_events = 0
     J = jme_direct.Jme(jme_era, False) if jme_era else None
-    br = BRANCHES if J is None else sorted(set(BRANCHES + jme_direct.BRANCHES + jme_direct.MC_BRANCHES))
+    disc = btv.TAGGERS[tagger]["branch"]
+    br = sorted(set(BRANCHES + [disc] + ([] if J is None else jme_direct.BRANCHES + jme_direct.MC_BRANCHES)))
     for i, fn in enumerate(files):
         a = uproot.open(fn)["Events"].arrays(br)
         if len(a) == 0:
@@ -137,7 +140,7 @@ def accumulate(files, wp_tight, jme_era=None):
         pt = np.minimum(ak.to_numpy(ak.flatten(pt_corr[m])), _PT_EDGES[-1])
         abseta = np.abs(ak.to_numpy(ak.flatten(a["Jet_eta"][m])))
         flav = ak.to_numpy(ak.flatten(a["Jet_hadronFlavour"][m]))
-        tagged = ak.to_numpy(ak.flatten(a["Jet_btagPNetB"][m])) > wp_tight
+        tagged = ak.to_numpy(ak.flatten(a[disc][m])) > wp_tight
         for f in _FLAVORS:
             fm = flav == f
             total[f] += np.histogram2d(abseta[fm], pt[fm], bins=[_ABSETA_EDGES, _PT_EDGES])[0]
@@ -148,7 +151,7 @@ def accumulate(files, wp_tight, jme_era=None):
     return total, passed, n_events
 
 
-def build_correction_set(total, passed, group):
+def build_correction_set(total, passed, group, tagger):
     """Adapted from lib/btag_sf.py compute_btagging_efficiency (counts already filled)."""
     flav_content = []
     for flav in _FLAVORS:
@@ -174,8 +177,8 @@ def build_correction_set(total, passed, group):
 
     correction = cs.Correction.parse_obj({
         "version": 1,
-        "name": "particleNet_efficiency",
-        "description": (f"MC b-tagging efficiency for particleNet, {group}. Jets: tight ID,"
+        "name": btv.eff_key(tagger),
+        "description": (f"MC b-tagging efficiency for {btv.TAGGERS[tagger]['algo']}, {group}. Jets: tight ID,"
                         f" |eta|<2.5, dR(Ds,jet)>0.4, JEC+JER-corrected pt>=20."),
         "inputs": [
             {"name": "wp", "type": "string", "description": "Working point: T"},
@@ -204,16 +207,15 @@ def main():
     group = args[0]
     out_dir = OUT_DIR_JME if use_jme else OUT_DIR
     era, dirs = GROUPS[group]
-    if ERAS[era]["tagger"] != "PNet":
-        sys.exit(f"{era}: tagger {ERAS[era]['tagger']}, but this map builder counts Jet_btagPNetB only")
+    tagger = ERAS[era]["tagger"]
     files = sum([sorted(glob.glob(f"{d}/output_*.root")) for d in dirs], [])
     print(f"{group}: {len(files)} files")
 
-    total, passed, n_events = accumulate(files, ERAS[era]["wp_tight"], era if use_jme else None)
+    total, passed, n_events = accumulate(files, ERAS[era]["wp_tight"], tagger, era if use_jme else None)
     print(f"events: {n_events}, veto-population jets:"
           f" {int(sum(t.sum() for t in total.values()))}")
 
-    cset_model = build_correction_set(total, passed, group)
+    cset_model = build_correction_set(total, passed, group, tagger)
     os.makedirs(out_dir, exist_ok=True)
     out_json = f"{out_dir}/{group}.json"
     with open(out_json, "w") as f:
@@ -228,7 +230,7 @@ def main():
                        passed={str(fl): passed[fl].tolist() for fl in _FLAVORS}), f)
     print(f"Wrote {out_counts}")
 
-    check = correctionlib.CorrectionSet.from_file(out_json)["particleNet_efficiency"]
+    check = correctionlib.CorrectionSet.from_file(out_json)[btv.eff_key(tagger)]
     for flav, pt, eta in [(5, 40.0, 1.0), (4, 40.0, 1.0), (0, 40.0, 1.0), (5, 150.0, 2.0)]:
         print(f"  sanity eval: wp=T flav={flav} pt={pt} abseta={eta} -> "
               f"eff={check.evaluate('T', flav, eta, pt):.4f}")

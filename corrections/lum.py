@@ -6,6 +6,8 @@ LUM_VERSION = "2024-01-31"
 PU_KEY = {
     "2022": "Collisions2022_355100_357900_eraBCD_GoldenJson",
     "2022EE": "Collisions2022_359022_362760_eraEFG_GoldenJson",
+    "2023": "Collisions2023_366403_369802_eraBC_GoldenJson",
+    "2023BPix": "Collisions2023_369803_370790_eraD_GoldenJson",
 }
 
 

@@ -3,12 +3,13 @@
 Inputs (pinned, not `latest`):
   jet_jerc / met_xyCorrections : JME/Run3-22CDSep23-Summer22-NanoAODv12/2026-06-05   (2022)
                                  JME/Run3-22EFGSep23-Summer22EE-NanoAODv12/2026-06-05 (2022EE)
-                                 JME/Run3-23CSep23-Summer23-NanoAODv12/2026-06-05     (2023)
-                                 JME/Run3-23DSep23-Summer23BPix-NanoAODv12/2026-06-05 (2023BPix)
+                                 JME/Run3-23CSep23-Summer23-NanoAODv12/2026-07-15     (2023)
+                                 JME/Run3-23DSep23-Summer23BPix-NanoAODv12/2026-07-15 (2023BPix)
+                                 (2026-07-15 = first 2023 release with JRV3; its JEC, jetid,
+                                 jetvetomaps and met_xy are identical to 2026-06-05, checked 2026-12-02)
   jet_jerc                     : JME/Run3-24CDEReprocessingFGHIPrompt-Summer24-NanoAODv15/2026-07-16
                                  (2024, JEC V5; no MET xy exists for 2024 -> Type-1 only, MET_XY_JSON)
-  (2023, 2024: data only so far; the 2023 MC JER tags are split by run, RunCv123/RunCv4/RunCv1234,
-   and are not wired in -- Jme(era, is_data=False) raises a KeyError)
+  MC JER tag per era: JER_TAG (user, 2026-12-02); 2024: data only so far (no 2024 MC)
   JER smearing formula         : JME/JER-Smearing/2026-09-18 (v2: smeared pt floored at 0.01 GeV)
 
 Chain (AK4 Puppi):
@@ -33,8 +34,8 @@ JME_BASE = "/cvmfs/cms-griddata.cern.ch/cat/metadata/JME"
 JSON_DIR = {
     "2022": f"{JME_BASE}/Run3-22CDSep23-Summer22-NanoAODv12/2026-06-05",
     "2022EE": f"{JME_BASE}/Run3-22EFGSep23-Summer22EE-NanoAODv12/2026-06-05",
-    "2023": f"{JME_BASE}/Run3-23CSep23-Summer23-NanoAODv12/2026-06-05",
-    "2023BPix": f"{JME_BASE}/Run3-23DSep23-Summer23BPix-NanoAODv12/2026-06-05",
+    "2023": f"{JME_BASE}/Run3-23CSep23-Summer23-NanoAODv12/2026-07-15",
+    "2023BPix": f"{JME_BASE}/Run3-23DSep23-Summer23BPix-NanoAODv12/2026-07-15",
     "2024": f"{JME_BASE}/Run3-24CDEReprocessingFGHIPrompt-Summer24-NanoAODv15/2026-07-16",
 }
 JER_SMEAR_JSON = f"{JME_BASE}/JER-Smearing/2026-09-18/jer_smear.json.gz"
@@ -42,6 +43,11 @@ TAG = {"2022": "Summer22_22Sep2023", "2022EE": "Summer22EE_22Sep2023",
        "2023": "Summer23Prompt23", "2023BPix": "Summer23BPixPrompt23", "2024": "Summer24Prompt24"}
 # JEC version per era. 2024: V5 (2026-07-16 release; V4's L2L3Residual was not updated, JME changes.md)
 JEC_VERSION = {"2022": "V4", "2022EE": "V4", "2023": "V4", "2023BPix": "V4", "2024": "V5"}
+# MC JER tag per era (user, 2026-12-02). 2023: the whole-2023C RunCv1234 set, JRV3 (JRV2 -> JRV3
+# changed only the stored SFUncertainty: the unbounded "up" one, JME changes.md 2026-07-15).
+JER_TAG = {"2022": "Summer22_22Sep2023_JRV2", "2022EE": "Summer22EE_22Sep2023_JRV2",
+           "2023": "Summer23Prompt23_RunCv1234_JRV3", "2023BPix": "Summer23BPixPrompt23_RunD_JRV3",
+           "2024": "Summer24Prompt24_JRV2"}
 # MET xy correction file per era. 2024: None -- JME has no MET xy correction for 2024
 # (2026-11-19, user: Type-1 PuppiMET only, no xy); met_xy() then returns its input unchanged.
 MET_XY_JSON = {era: f"{JSON_DIR[era]}/met_xyCorrections_{era[:4]}_{era}.json.gz"
@@ -84,10 +90,10 @@ class Jme:
             raise ValueError(f"{p}_L2Relative: unexpected inputs {l2_in}")
         self.l2_phi = "JetPhi" in l2_in
         if not is_data:
-            self.reso = cs[f"{TAG[era]}_JRV2_MC_PtResolution_AK4PFPuppi"]
-            self.sf = cs[f"{TAG[era]}_JRV2_MC_ScaleFactor_AK4PFPuppi"]
+            self.reso = cs[f"{JER_TAG[era]}_MC_PtResolution_AK4PFPuppi"]
+            self.sf = cs[f"{JER_TAG[era]}_MC_ScaleFactor_AK4PFPuppi"]
             self.smear = correctionlib.CorrectionSet.from_file(smear_json)["JERSmear"]
-            self.sf_unc = cs[f"{TAG[era]}_JRV2_MC_SFUncertainty_AK4PFPuppi"]
+            self.sf_unc = cs[f"{JER_TAG[era]}_MC_SFUncertainty_AK4PFPuppi"]
             self.jes_unc = {s.replace("_{era}", "_year"):
                             cs[f"{TAG[era]}_{JEC_VERSION[era]}_MC_Regrouped_{s.format(era=era)}_AK4PFPuppi"]
                             for s in JES_REDUCED}
