@@ -16,7 +16,9 @@ reco Njet, MET and m_T -- NOT fitted, they show whether the three factors descri
 
     python3 fit_dy_jetbin_zmumu.py [--year=2022|2023] [--dir=<CR dir>] [--key=ssdata_f45]
 --year (2026-12-02, default 2022): Samples/<year>/CR/zmumu and that year's luminosity; for a year other
-than 2022 the figure is cr_zmumu_dy_jetbin_fit_<year>.png. 2023 is fitted on the first-pass (--no-recoil)
+than 2022 the figure is cr_zmumu_dy_jetbin_fit_<year>.png. --year=2022+2023: the two years' CR files are concatenated
+(data, DY templates and the fixed ttbar/W+jets, each MC with its own year's normalisation) and ONE factor per jet bin
+is fitted to both; figure cr_zmumu_dy_jetbin_fit_2022_2023.png. 2023 is fitted on the first-pass (--no-recoil)
 zmumu skim: pT(mumu) is muon-only, so it does not depend on the recoil step (the MET / m_T panels do).
 """
 import os
@@ -37,10 +39,11 @@ import common
 
 ARGS = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--") and "=" in a)
 YEAR = ARGS.get("year", "2022")
-CR_DIR = ARGS.get("dir", f"{os.path.dirname(common.SAMPLES_DIR)}/{YEAR}/CR/zmumu")
+YEARS = YEAR.split("+")
+CR_DIRS = [ARGS["dir"]] if "dir" in ARGS else [f"{os.path.dirname(common.SAMPLES_DIR)}/{y}/CR/zmumu" for y in YEARS]
 MODEL_KEY = ARGS.get("key", "ssdata_f45")
 M_PHI, ZLO, ZHI = 1.019460, 76.0, 106.0
-LUMI_FB = sum(e["lumi_pb"] for e in common.ERAS.values() if e["tag"][:4] == YEAR) / 1000.0
+LUMI_FB = sum(e["lumi_pb"] for e in common.ERAS.values() if e["tag"][:4] in YEARS) / 1000.0
 PTLL_BINS = np.array([0, 5, 10, 15, 20, 25, 30, 35, 40, 50, 60, 70, 80, 100, 120, 150, 200.])
 VARS = [  # (column, x label, bins, per GeV)
     ("ptll", r"$p_T(\mu\mu)$ [GeV]", PTLL_BINS, True),
@@ -59,8 +62,11 @@ OTHER_COL = "#7f5fbf"
 
 def read(g, extra=(), mc=True):
     br = ["cand_gen_mode", "cand_gen_common_hf_pdgId"] if mc else []
-    with uproot.open(f"{CR_DIR}/{g}.root")["Events"] as t:
-        a = t.arrays(COLS + list(extra) + br, library="np")
+    parts = []
+    for d in CR_DIRS:
+        with uproot.open(f"{d}/{g}.root")["Events"] as t:
+            parts.append(t.arrays(COLS + list(extra) + br, library="np"))
+    a = {k: np.concatenate([x[k] for x in parts]) for k in parts[0]}
     z = ((a["m_mumu"] > ZLO) & (a["m_mumu"] < ZHI)
          & (np.abs(a["phi_mass"] - M_PHI) < 0.020))
     a = {k: v[z] for k, v in a.items()}
@@ -172,7 +178,7 @@ fig.suptitle(rf"Z$\to\mu\mu$ CR, 76<M($\mu\mu$)<106, {sel_txt}no DNN cut: DY 0J/
              rf"k$_{{1J}}$={K[1]:.3f}$\pm${EK[1]:.3f}, k$_{{2J}}$={K[2]:.3f}$\pm${EK[2]:.3f}, "
              rf"$\chi^2$/ndf={chi3:.0f}/{ndf3}  (1 factor: {K1[0]:.3f}, "
              rf"$\chi^2$/ndf={chi1:.0f}/{ndf1})", fontsize=16, y=0.975)
-out = common.fig_path("sf", "cr_zmumu_dy_jetbin_fit.png" if YEAR == "2022" else f"cr_zmumu_dy_jetbin_fit_{YEAR}.png",
+out = common.fig_path("sf", "cr_zmumu_dy_jetbin_fit.png" if YEAR == "2022" else f"cr_zmumu_dy_jetbin_fit_{YEAR.replace('+', '_')}.png",
                       key=MODEL_KEY)
 plt.savefig(out, dpi=90, bbox_inches="tight")
 print(f"Saved {out}")

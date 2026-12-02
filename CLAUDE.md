@@ -92,8 +92,10 @@ keeps only the highest-Ds_pt candidate, so the nano has one row per event. GenTa
   新 `condor/condor_submit_normalization.py`。回归：2022 MC 和 2023/2023BPix/2024 data 的 friend、builder 计数、skim worker 新旧逐位相同。32 张效率图、32 个 normalization.json 已写。
 - **15_0_5**：`make_samples_nano` 加 2023 MC 组（无 ext1/信号）和 `--no-recoil`（首轮用，meta 标 NO_RECOIL，merge 不许混）；`recoil_zmumu.py`/`fit_dy_jetbin_zmumu.py` 加 `--year`（2022 默认不变）。
 - **首轮 SR `--correct`**（DY/W `--no-recoil`）230 job 全 rv0。第一次 230 个一次全交 → batch 节点读 EOS FUSE 大量 `OSError [Errno 5]`（文件在 lxplus 可读）→ 用户叫删；**用户："一个一个交"** → 逐组交后 0 失败。
-  zmumu（OS，DY → TT → W）进行中，DY 20368987 在跑。condor 现在把 1 核 4 GB 自动改为 2 核 6 GB。
-- 下一步：zmumu TT/W → merge `--no-recoil` → `fit_dy_jetbin_zmumu.py --year=2023` 和 2022 比给用户 → `common.DY_JETBIN_SF` 按 era（改法待用户定）→ `recoil_zmumu.py --year=2023` → 第二轮带 map 重跑 SR+zmumu、SS zmumu → merge。
+  zmumu（OS：DY、TT、W）全 rv0 并 merge（DY/W `--no-recoil`）。condor 现在把 1 核 4 GB 自动改为 2 核 6 GB。
+- **DY jet-bin SF 拟合**（`fit_dy_jetbin_zmumu.py`，新增 `--year=2022+2023` 合拟）：2022 当前 skim 重跑 0.807/0.763/1.168（common 里 0.802/0.765/1.155 是 10-21 无 JME skim 的；
+  重跑覆盖了 2022 旧图）；**2023 0.820/0.820/1.236**；合拟 0.814/0.792/1.202。2023 比 2022 高（单因子 0.906 vs 0.864），只计统计 χ²=54.7/3，按拟合 χ²/ndf≈10 放大误差后约 5/3。
+- 待用户定：2023 用单独值还是合拟值；2022 是否换成重跑值。之后 `common.DY_JETBIN_SF` 按 era → `recoil_zmumu.py --year=2023` → 第二轮带 map 重跑 SR+zmumu、SS zmumu → merge。
   详见 memory `project_2023_mc_downstream`。2025 OS：Muon1 2025D 又 1 个 8901 已 resubmit，其余 13 任务 100%。
 
 ### 我犯的错
