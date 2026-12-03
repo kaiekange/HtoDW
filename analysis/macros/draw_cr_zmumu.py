@@ -132,7 +132,7 @@ COLS = sorted(({v for v, _l, _b in VARS} - DERIVED)
                  "mu_eta", "mu_phi", "xmu_eta", "xmu_phi", "Ds_mass"}
               | {f"{t}_{v}" for t in ("Kp", "Km", "pi") for v in ("pt", "eta", "phi")})
 M_PI_H, M_K_H = 0.13957039, 0.493677
-TRUTH_COLS = ["cand_gen_mode", "cand_gen_common_hf_pdgId", "jet_bin"]
+TRUTH_COLS = ["cand_gen_mode", "cand_gen_common_hf_pdgId", "jet_bin", "era"]
 
 
 def read(group):

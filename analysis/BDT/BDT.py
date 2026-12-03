@@ -171,7 +171,7 @@ for name, spec in cfg["samples"].items():
         if cfg.get("mc_weight_chain"):
             extra += ["cand_gen_mode", "cand_gen_common_hf_pdgId"]
         if spec.get("dy_sf"):
-            extra += ["jet_bin"]
+            extra += ["jet_bin", "era"]
         if "mu_flav" in spec:
             extra += ["run", "luminosityBlock", "event"]
         x, ex = common.load(name, extra_branches=tuple(dict.fromkeys(extra)), **load_kw)

@@ -148,7 +148,7 @@ def scan(key):
     # ---------- background A: W+jets + DY + tt in the Ds SR (all modes) ----------
     b1, b2, b_w = [], [], []
     for smp in MC_SAMPLES:
-        extra = ["cand_gen_mode", "cand_gen_common_hf_pdgId", "weight", "Ds_mass"] + (["jet_bin"] if smp.startswith("DY") else [])
+        extra = ["cand_gen_mode", "cand_gen_common_hf_pdgId", "weight", "Ds_mass"] + (["jet_bin", "era"] if smp.startswith("DY") else [])
         b = load(pred, smp, extra)
         kb = sel_mask(b) & (np.abs(b["Ds_mass"] - M_DS) < SR_HALF)
         b = {k: v[kb] for k, v in b.items()}

@@ -317,7 +317,7 @@ for key in ADD:
     fname, _lab, _col = EXTRA_DEF[key]
     if SS:
         fname = fname.replace("_merged", "_SS_merged")
-    x = rd(fname, ["weight"] + BR_COLS + (["jet_bin"] if DY_SF and key == "DY" else []))
+    x = rd(fname, ["weight"] + BR_COLS + (["jet_bin", "era"] if DY_SF and key == "DY" else []))
     if BR_RW:
         x["weight"] = x["weight"] * common.br_reweight(x)
     if DY_SF and key == "DY":

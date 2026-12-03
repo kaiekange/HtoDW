@@ -147,7 +147,7 @@ gw = g["weight"].astype(float) * common.br_reweight(g)
 # ---- extra background MC (--add): same 2D cut, never SR-excluded ----
 EXTRA = {}
 for key in ADD:
-    x = rd(EXTRA_DEF[key][0], BRC + (["jet_bin"] if key == "DY" else []))
+    x = rd(EXTRA_DEF[key][0], BRC + (["jet_bin", "era"] if key == "DY" else []))
     xk = ossel(x) & (x["score_dsmu"] > thr1) & (x["score_dsmu_res"] > thr2)
     x = {k: v[xk] for k, v in x.items()}
     xw = x["weight"].astype(float) * common.br_reweight(x)

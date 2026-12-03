@@ -1152,17 +1152,31 @@ BR_FACTORS = {
 # 2026-10-21 refit on the no-JME friends/skims (b-veto, jet veto map, w_btag on nano jet pt)
 # with MC x br_reweight: 0.8022 / 0.7649 / 1.1550 (+-0.0071/0.0150/0.0265, chi2/ndf 134.9/13;
 # was 0.801/0.763/1.151 -- unchanged within 0.004).
-DY_JETBIN_SF = {0: 0.802, 1: 0.765, 2: 1.155}
+# 2026-12-02/03: per year, each fitted on its own year only (user, 2026-12-03: the latest fit of
+# each year; not the 2022+2023 joint fit). 2022 refit on the current skims (11-04 corrections,
+# tight-iso second muon, JME chain): 0.807/0.763/1.168 (+-0.007/0.015/0.027, chi2/ndf 136/13;
+# the 10-21 values above moved < 1 sigma). 2023 (2023+2023BPix, first-pass --no-recoil skims --
+# pT(mumu) does not depend on recoil): 0.820/0.820/1.236 (+-0.008/0.017/0.030, chi2/ndf 158/13).
+# Keyed by era id (eras.ERAS); an era with no entry (e.g. 2024, no MC) raises.
+_DY_JETBIN_SF_2022 = {0: 0.807, 1: 0.763, 2: 1.168}
+_DY_JETBIN_SF_2023 = {0: 0.820, 1: 0.820, 2: 1.236}
+DY_JETBIN_SF = {1: _DY_JETBIN_SF_2022, 2: _DY_JETBIN_SF_2022,
+                3: _DY_JETBIN_SF_2023, 4: _DY_JETBIN_SF_2023}
 
 
 def dy_jetbin_sf(a):
-    """Per-row DY_JETBIN_SF factor from the jet_bin column (DY samples only)."""
+    """Per-row DY_JETBIN_SF factor from the era and jet_bin columns (DY samples only)."""
+    if "era" not in a:
+        raise KeyError("dy_jetbin_sf: the SF is per era -- load the 'era' column too")
     jb = np.asarray(a["jet_bin"])
+    era = np.asarray(a["era"])
     f = np.full(len(jb), np.nan)
-    for j, v in DY_JETBIN_SF.items():
-        f[jb == j] = v
+    for e, sf in DY_JETBIN_SF.items():
+        for j, v in sf.items():
+            f[(era == e) & (jb == j)] = v
     if np.isnan(f).any():
-        raise ValueError(f"jet_bin outside {sorted(DY_JETBIN_SF)}: {np.unique(jb[np.isnan(f)])}")
+        bad = sorted(set(zip(era[np.isnan(f)].tolist(), jb[np.isnan(f)].tolist())))
+        raise ValueError(f"dy_jetbin_sf: no SF for (era, jet_bin) {bad}")
     return f
 
 

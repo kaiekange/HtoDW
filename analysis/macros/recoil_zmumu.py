@@ -22,7 +22,11 @@ events, DY shown = odd events x 2; per-cell closure binned on reco quantities fo
 Selection and weights: zmumu skim, phi20, 76 < M(mumu) < 106, OS data; MC = skim weight x BR rw (DY also x
 DY jet-bin SF, common values; only the 0J/1J/2J mixture inside a cell matters).
 
-    python3 recoil_zmumu.py [--year=2022|2023]     (conda ds_dnn) maps + figures
+    python3 recoil_zmumu.py [--year=2022|2023] [--new-map]     (conda ds_dnn) maps + figures
+--new-map (2026-12-03): derive a new map for a year whose skim already used an older one (e.g. after a DY
+jet-bin SF change). The old recoil_<era>.npz must be renamed away first (refused if present); the check of the DY
+skim MET against the map is skipped (the skim still has the old one). Then re-run that year's DY/W/signal skims
+(SR and zmumu, OS and SS) and run this again WITHOUT --new-map: it must reproduce the map and pass the check.
 --year (2026-12-02, default 2022): Samples/<year>/CR/zmumu(_recoil), that year's eras. FIRST DERIVATION of a year:
 the zmumu DY skim was made with make_samples_nano --no-recoil (every DY piece of DY_merged_meta.json has
 recoil_map_sha1 = NO_RECOIL); then the map must not exist yet (or be identical) and the check is skim met_pt_corr ==
@@ -39,6 +43,7 @@ import uproot
 import make_samples_nano as msn
 
 YEAR = "2022"   # set from --year in __main__ (set_year)
+NEW_MAP = False   # --new-map
 SAMPLES = "/eos/home-k/kakang/H2DW/Analysis/NanoMVA/Samples/2022"
 CR = f"{SAMPLES}/CR/zmumu"
 OUT = f"{SAMPLES}/CR/zmumu_recoil"
@@ -193,6 +198,8 @@ def main():
         lumi = common.ERAS[eid]["lumi_pb"] / 1000.0
         P = derive(D, T, Y)
         path = f"{OUT}/recoil_{era}.npz"
+        if NEW_MAP and os.path.exists(path):
+            sys.exit(f"--new-map: {path} exists; rename the old map away first")
         if os.path.exists(path):   # the skim was made with this map: a different one must not replace it silently
             old = msn.recoil_load(path)
             same = set(old) == set(P) and all(np.array_equal(old[k], P[k]) for k in P)
@@ -204,11 +211,13 @@ def main():
             np.savez(path, **P)
         ref = Y["met_pt_corr_prerecoil"] if first else correct(P, Y)[0]
         dev = np.abs(ref - Y["met_pt_skim"])
-        if dev.max() > 1e-3:
+        if NEW_MAP and not first:
+            print(f"{era}: --new-map, skim still on the old map (max |d| {dev.max():.2g} GeV): re-run the skims")
+        elif dev.max() > 1e-3:
             sys.exit(f"{era}: DY skim met_pt_corr differs from the {'pre-recoil MET' if first else 'map'} "
                      f"by up to {dev.max():.3g} GeV")
         out_rng = sum(int(((Y[c] <= UB[0]) | (Y[c] >= UB[-1])).sum()) for c in COMPS)
-        print(f"{era}: DY skim met_pt_corr == {'pre-recoil MET' if first else 'map'} (max |d| {dev.max():.2g} GeV); DY components outside [{UB[0]:.0f}, {UB[-1]:.0f}] "
+        print(f"{era}: DY skim met_pt_corr == {'pre-recoil MET' if first else 'old map, not checked' if NEW_MAP else 'map'} (max |d| {dev.max():.2g} GeV); DY components outside [{UB[0]:.0f}, {UB[-1]:.0f}] "
               f"(left unchanged): {out_rng}; fallback cells (N_jet x q_T):\n{P['fallback'].astype(int)}\n"
               f"data per cell:\n{P['n_data']}")
 
@@ -460,6 +469,8 @@ def stack_figure(fname, q, xlab, panels, D, T, Yo, lumi, title):
 
 if __name__ == "__main__":
     a = sys.argv[1:]
+    NEW_MAP = "--new-map" in a
+    a = [x for x in a if x != "--new-map"]
     years = [x.split("=", 1)[1] for x in a if x.startswith("--year=")]
     if len(years) == len(a) <= 1:
         set_year(years[0] if years else "2022")

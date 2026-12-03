@@ -78,7 +78,7 @@ def read_cr(group, mc):
         keys = set(t.keys())
         want = BRANCHES | {"phi_mass", "m_mumu", "weight", "score_dsmu"}
         if mc:
-            want |= {"tt_decay", "cand_gen_mode", "cand_gen_common_hf_pdgId", "jet_bin"}
+            want |= {"tt_decay", "cand_gen_mode", "cand_gen_common_hf_pdgId", "jet_bin", "era"}
         a = t.arrays([c for c in want if c in keys], library="np")
     m = (np.abs(a["m_mumu"] - 91.19) < 15) & (np.abs(a["phi_mass"] - common.M_PHI) < 0.020)
     a = {k: v[m] for k, v in a.items()}

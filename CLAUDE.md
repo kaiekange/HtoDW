@@ -80,7 +80,22 @@ keeps only the highest-Ds_pt candidate, so the nano has one row per event. GenTa
 - Input MiniAOD on XRootD: `root://maite.iihe.ac.be//store/user//kakang/Analysis/ggHtoDsW_phipi/` (DsstW: `ggHtoDsstW_phipi/`; `output_188` there is bad and is skipped in the config)
 - Nano outputs: `/eos/home-k/kakang/H2DW/Analysis/NanoMVA/{MC,Data}/`; merged skims: `NanoMVA/Samples/<year>/` (since 2026-11-12: `2022/` = 2022+2022EE, all groups; `2023/` = 2023+2023BPix, data only; group/file names identical, `common.SAMPLES_DIR` = `Samples/2022`)
 
-## Last Session (2026-12-02)
+## Last Session (2026-12-03)
+
+### DY jet-bin SF 按年（各年最新单独拟合）；2023 MC 每 fb⁻¹ 也高；recoil `--new-map`
+
+- **2023 data 每 fb⁻¹ 比 2022 高约 30%（11-12 发现）**：zmumu CR（Z 窗 + φ20）里 MC 也高——data 2103→2830/fb（×1.345），MC（DY+TT+W）2431→3128/fb（×1.286）。
+  两年截面相同 → 2023 的 ε×A 本身高约 29%，MC 描述了；剩下约 5%（主要 2023BPix，data/MC 0.941，其余 0.86–0.89）就是 DY 单因子 0.864 vs 0.906。ε 为何变高未查；SR 等第二轮 merge 再比。
+- **用户定**：DY SF 每年用本年单独拟合、且用最新的（"那肯定用最新的"）——2022 = 12-02 当前 skim 重拟 0.807/0.763/1.168（不是 10-21 无 JME skim 的 0.802/0.765/1.155），
+  2023 = 0.820/0.820/1.236；不用合拟。A/B 两组 2022 值拟合脚本完全相同，只差样本版本（11-04 corrections 重跑、zmumu 第二 μ tight iso、JME 链）。
+- `common.DY_JETBIN_SF` 改为按 era id（1,2→2022；3,4→2023），`dy_jetbin_sf` 要 `era` 列、缺列或未知 (era, jet_bin) 报错；8 个调用文件在 `jet_bin` 旁加 `era`。
+  真实文件测试每 (era, jet_bin) 值正确、三种错误都报错。**`check_mu_tkiso_eff.py:165`（未 commit）用 `DY_JETBIN_SF[jb]`，现在坏了，没动**。
+- 2022 recoil map 是按旧 SF 推的 → 用户同意重推 + 重跑。`recoil_zmumu.py` 加 `--new-map`：旧 `recoil_<era>.npz` 须先改名（存在就拒绝），只跳过 skim MET 对 map 的检查；
+  2022 skim 重跑后再不带 `--new-map` 跑一次，须复现 map 并通过检查。f45 用 raw MET，2022 recoil 变化不改 DNN 输入。
+- **进行中 / 下一步**（用户已同意，都往下做）：`recoil_zmumu.py --year=2023`（session 结束时在 lxplus 跑，若被杀就重跑）→ 2022：旧 map 改名、`--new-map` →
+  condor 逐组：2023 DY/W 带 map 重跑 SR + zmumu、补 SS zmumu；2022 DY/DY_SS/W/W_SS/Signal 的 SR + zmumu → merge → 2022 不带 `--new-map` 复推验证。
+
+## 上一 Session (2026-12-02)
 
 ### 2023 MC：坏 job 两边删、全量验收；Corrections 接 2023 MC；首轮 SR（--no-recoil）完成
 
@@ -102,17 +117,3 @@ keeps only the highest-Ds_pt candidate, so the nano has one row per event. GenTa
 1. 230 个 skim job 一次全交，没按分批规则。
 2. 重交时把同名的旧 job log（AFS 缓存）当成新一轮的 I/O 错误，hold 了正常 job（已 release、已更正）；判失败要只看 scheduler log。
 3. 两次等待脚本误报：只数 005 漏看 004 requeued；正则 `return value 0$` 没匹配 `(return value 0)`。
-
-## 上一 Session (2026-12-01)
-
-### lxplus8 停用 → el8 release 的 condor job 包 cmssw-el8；2025 OS CRAB 重交；2023 MC 99 个坏 job 重交；补 push
-
-- **lxplus8 停用**：condor worker 早就全是 el9（以前的 nano job 就是 el9 原生跑 13_0_13）。**用户定：包 cmssw-el8** → 13_0_13 `condor/`、13_0_13 `Simulation/PAT/`、
-  12_4_14 `Simulation/AODSIM/` 的 `run.sh` 拆成外层 + `run_inner.sh`（单引号会让 cmssw-el8 的内联命令出错）。nano smoke（WJ1 2023 JOBID 624，el9 worker）与原生产出
-  28 行 × 2097 分支逐位相同；PAT/AODSIM **没 smoke**；`Corrections/gencount/run_gencount.sh` 没改，待定。提交在容器外（容器里没有 condor_submit）；IIHE 的 xrdfs 用 15_0_5 cmsenv 的。
-- **CRAB**：el9 原生 `crab status`/`resubmit` 正常；`crab submit` 没测。2025 OS 14 个任务 43/10442 失败（8901 为主，原因未查）→ 用户让重交，6 个任务已 resubmit。2025 SS 用户说先不急。
-- **2023 MC**：逐 job 扫 log，10792 个里 99 个坏（Lisbon 66、NCHC 30、其他 3）。1119 没定过"不跑"（用户："等剩下四个跑完再看"）。用户："再重交一下看看" →
-  原前缀（infn）、tomorrow 全部重交，cluster 20355770-20355783（bigbird19）。再失败的：换 `cms-xrd-global.cern.ch` 前缀或两边删，待定。
-- 2022/2023/2024 data 的 merged 用 ROOT 打开核对过（2023/2024 行数 = 记录）。
-- 1118–19 没写 session 记录，内容：2023 TT/DY MC 提交、2024 data 完整性检查（`check_data_outputs.py`）和下游（corrections、`Samples/2024` SR+zmumu）。代码这次一起 push。
-- 待做：2023 MC 验收（log + OS/SS genEventCount + DAS）与下游；2025 OS 验收（IIHE 文件数）、2025 下游；2024/2025 MC 没有；`Analysis/smoke_el8wrap/` 待用户说删。

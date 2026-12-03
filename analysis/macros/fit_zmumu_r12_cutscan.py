@@ -16,7 +16,7 @@ thr = {e: common.stage1_threshold(dict(key=KEY, tool="DNN", seed=42, eff_sig=e))
 cols = ["Ds_mass", "phi_mass", "m_mumu", "weight", "score_dsmu", "cand_gen_mode", "cand_gen_common_hf_pdgId"]
 def get(f, mc, dy=False):
     t = uproot.open(f"{P}/zmumu_{f}.root")["Events"]
-    a = t.arrays([c for c in cols + ["jet_bin"] if c in t.keys()], library="np")
+    a = t.arrays([c for c in cols + ["jet_bin", "era"] if c in t.keys()], library="np")
     m = ((a["m_mumu"] > 76) & (a["m_mumu"] < 106) & (np.abs(a["phi_mass"] - M_PHI) < 0.020)
          & (a["Ds_mass"] > LO) & (a["Ds_mass"] < HI) & (a["score_dsmu"] > -1))
     a = {k: v[m] for k, v in a.items()}
