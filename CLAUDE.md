@@ -82,7 +82,7 @@ keeps only the highest-Ds_pt candidate, so the nano has one row per event. GenTa
 
 ## Last Session (2026-12-03)
 
-### DY jet-bin SF 按年（各年最新单独拟合）；2023 MC 每 fb⁻¹ 也高；recoil `--new-map`
+### DY jet-bin SF 按年；recoil map 重推 + 逐组重跑；按年打分；三年/两年合并画图；角分布想法
 
 - **2023 data 每 fb⁻¹ 比 2022 高约 30%（11-12 发现）**：zmumu CR（Z 窗 + φ20）里 MC 也高——data 2103→2830/fb（×1.345），MC（DY+TT+W）2431→3128/fb（×1.286）。
   两年截面相同 → 2023 的 ε×A 本身高约 29%，MC 描述了；剩下约 5%（主要 2023BPix，data/MC 0.941，其余 0.86–0.89）就是 DY 单因子 0.864 vs 0.906。ε 为何变高未查；SR 等第二轮 merge 再比。
@@ -92,8 +92,19 @@ keeps only the highest-Ds_pt candidate, so the nano has one row per event. GenTa
   真实文件测试每 (era, jet_bin) 值正确、三种错误都报错。**`check_mu_tkiso_eff.py:165`（未 commit）用 `DY_JETBIN_SF[jb]`，现在坏了，没动**。
 - 2022 recoil map 是按旧 SF 推的 → 用户同意重推 + 重跑。`recoil_zmumu.py` 加 `--new-map`：旧 `recoil_<era>.npz` 须先改名（存在就拒绝），只跳过 skim MET 对 map 的检查；
   2022 skim 重跑后再不带 `--new-map` 跑一次，须复现 map 并通过检查。f45 用 raw MET，2022 recoil 变化不改 DNN 输入。
-- **进行中 / 下一步**（用户已同意，都往下做）：`recoil_zmumu.py --year=2023`（session 结束时在 lxplus 跑，若被杀就重跑）→ 2022：旧 map 改名、`--new-map` →
-  condor 逐组：2023 DY/W 带 map 重跑 SR + zmumu、补 SS zmumu；2022 DY/DY_SS/W/W_SS/Signal 的 SR + zmumu → merge → 2022 不带 `--new-map` 复推验证。
+- **recoil map**：2023/2023BPix 新推；2022/2022EE 旧 map 改名 `.oldSF_20261112`，`--new-map` 重推。2023 SR 全部 merged（DY/DY_SS/W/W_SS 带新 map）；
+  zmumu 带新 map 已 merge：2023 DY/W、2022 DY/W（Signal 已交）。**还差**：2023 DY_SS/W_SS/TT_SS zmumu；2022 DY/DY_SS/W/W_SS/Signal 的 SR、2022 SS zmumu
+  → merge → `recoil_zmumu.py --year=2022`（不带 `--new-map`）复推须逐位相同 → 2022 MC 重新打分。一次一个组。
+- **按年打分**：DNN/BDT 的 `predict.py` + `condor_submit.py` 加 `--year Y`（写 `Prediction/<Y>/`；不带 = 旧的平铺 2022 Prediction/）。ssdata_f45 已打：
+  2022/2023/2024 data OS+SS、2022/2023 W/TT/DY（SR）、2022/2023 zmumu（Data_OS/DY/TT/W，2022 加 Signal）；resdy：三年 Data_OS、两年 W/TT/DY。2025 下周再说。
+- **画图**：`draw_stage1_mass_by_score_cut.py` 加 `--stack-years=`（只 data，各年叠加）和 `--years=`（各年 Prediction 拼接做 MC vs data），都能配 `--key2`
+  （WP 阈值仍用平铺 2022 Signal）；`draw_cr_zmumu.py` 加 `--years=`（可配 `--eff`，不配 `--key2`）。
+  结果：OS sideband 三年合计 s1 ε90 54,995 → +WP2 90/70/50 40,541/23,224/12,052（2023 每 fb 高约 20%）。2022+2023 MC vs data：s1 only 高端 MC 偏高（ε50 0.76），
+  + stage-2 后三窗 data/MC 都在 0.93–1.08。zmumu 2022+2023：no cut k_DY 1.0005±0.0033；ε90 Z 窗 data 989/MC 965，Ds SR data 262/MC 245（真 Ds 137），
+  简单相减真 Ds data/MC ≈1.13±0.12。用户觉得本底剩太多（Run 3 光度还要 ×5）。**用户定：r12 RooFit 重拟等 2024 MC 出来**。
+- **用户提出角分布（H 标量 ⇒ W 纵向，μ 在 W 静止系 sin²θ*；φ 纵向 cos²θ_K）压 W+jets，待测**。现有特征里没有。隐患（未验证）：信号 fragment 里 H→W Ds 走
+  Pythia `addChannel ... 103`，W 可能按各向同性衰变 ⇒ 信号 MC 没有 sin²θ*、接受度有偏。第一步先在信号 nano GenPart 上看 gen 级 cosθ*（等用户点头）。
+  详见 memory `project_angular_distribution_idea`。
 
 ## 上一 Session (2026-12-02)
 

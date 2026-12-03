@@ -34,6 +34,11 @@ weights and truth stack as the Ds_mass figure; 20 MeV bins (80 MeV with --eff).
 
     python3 draw_cr_zmumu.py [--dir=<CR dir>] [--key=ssdata_f45] [--eff=0.90] [--ss]
                              [--key2=resdy --eff2=0.70]   (stage-2 cut on top, see KEY2 below)
+--years=2022,2023 (2026-12-03): read Samples/<year>/CR/zmumu/<group>.root of each year and concatenate
+(MC weights carry each year's sigma*L, the DY SF is per era); luminosity = the years' sum; figure names
+get _years_<y1>_<y2>. A group missing in a year (Signal_merged: no 2023 signal MC) is taken from the
+years that have it. With --eff the stage-1 scores of Prediction/<year>/zmumu_<group>.root are read
+(DNN predict.py --region zmumu --year <year>). Not with --key2/--dir.
 --ss (2026-10-21): the same-sign files (Data/WtoLNu2Jets/TT/DY _SS_merged); there is no SS
 signal file in this CR, so the signal line is empty. Figure names get _ss.
 """
@@ -109,6 +114,12 @@ if SS:
     TAG = f"{TAG}_ss"
 M_PHI, ZLO, ZHI = 1.019460, 76.0, 106.0
 LUMI_FB = (common.ERAS[1]["lumi_pb"] + common.ERAS[2]["lumi_pb"]) / 1000.0
+YEARS = [y for y in ARGS.get("years", "").split(",") if y]
+if YEARS:
+    if KEY2 is not None or "dir" in ARGS:
+        sys.exit("--years: not with --key2/--dir (stage-2 does not score the zmumu CR per year)")
+    LUMI_FB = sum(e["lumi_pb"] for e in common.ERAS.values() if e["tag"][:4] in YEARS) / 1000.0
+    TAG = f"{TAG}_years_{'_'.join(YEARS)}"
 
 BKG = [  # (label, file, extra mask on the file's arrays or None, colour); stack bottom -> top
     # DY and ttbar under W+jets (user 2026-10-22)
@@ -144,16 +155,30 @@ def read(group):
     no_s2 = KEY2 is not None and group == "Signal_merged"   # not scored by stage-2: empty line
     if no_s2:   # read the plain skim and keep no row
         path = f"{CR_DIR}/{fname}.root"
-    if not os.path.exists(path):
+    paths = [path]
+    if YEARS:   # --years: the same group of every year that has it, concatenated
+        base = os.path.dirname(common.SAMPLES_DIR)
+        paths = [p for p in ((f"{PRED_DIR}/{y}/zmumu_{fname}.root" if scored else f"{base}/{y}/CR/zmumu/{fname}.root")
+                             for y in YEARS) if os.path.exists(p)]
+        if group != "Signal_merged" and len(paths) != len(YEARS):
+            sys.exit(f"--years: {fname} missing in some of {YEARS}")
+        if not paths:
+            sys.exit(f"--years: no {fname} in any of {YEARS}")
+        print(f"  {fname}: {', '.join(paths)}")
+    elif not os.path.exists(path):
         sys.exit(f"missing {path}")
-    with uproot.open(path)["Events"] as t:
-        keys = set(t.keys())
-        want = [c for c in COLS + ["tt_decay", "mu_charge", "pi_charge"] + TRUTH_COLS if c in keys]
-        if EFF is not None and not no_s2:
-            want.append("score_dsmu")
-        if KEY2 is not None and not no_s2:
-            want.append("score_dsmu_res")
-        a = t.arrays(want, library="np")
+    parts = []
+    for p in paths:
+        with uproot.open(p)["Events"] as t:
+            keys = set(t.keys())
+            want = [c for c in COLS + ["tt_decay", "mu_charge", "pi_charge"] + TRUTH_COLS if c in keys]
+            if EFF is not None and not no_s2:
+                want.append("score_dsmu")
+            if KEY2 is not None and not no_s2:
+                want.append("score_dsmu_res")
+            parts.append(t.arrays(want, library="np"))
+    common_keys = set.intersection(*(set(x) for x in parts))
+    a = {k: np.concatenate([x[k] for x in parts]) for k in parts[0] if k in common_keys}
     common.check_charge_config(a, SS and group != "Signal_merged", fname)   # exits on an OS/SS mix-up
     if scored:
         keep = np.ones(len(a["weight"]), dtype=bool)

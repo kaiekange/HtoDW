@@ -83,9 +83,24 @@ the Pythia->PDG BR factor of GenTag modes 1-4. Output names get a _brrw suffix.
 --dy-sf multiplies the DY weights (--add DY) by common.dy_jetbin_sf(), the per-jet-bin DY
 normalisation from the Z->mumu CR. Output names get a _dysf suffix.
 
+--years=2022,2023 (2026-12-03): the usual MC-vs-data figure, every sample (data and MC) read from
+Prediction/<year>/ of each listed year and concatenated (predict.py --year <year>; MC weights carry
+each year's own sigma*L, the DY SF is per era); luminosity = the years' sum; names get
+_years_<y1>_<y2>. With --key2 the BDT's Prediction/<year>/ is read (predict.py <key2> --year);
+the stage-2 WP thresholds still come from the flat (2022) Prediction/Signal_merged.root.
+
+--stack-years=2022,2023,2024 (2026-12-03): DATA ONLY, no MC (2024 has none). Each column one stage-1
+cut (thresholds from the 2022 signal MC, the model is the 2022-trained one); one marker series per
+year, read from Prediction/<year>/ (predict.py --year <year>: every year scored on its current
+skim). Main panel: the years STACKED in absolute events (user 2026-12-03: "3年叠一起，cut之后还能剩
+多少"), total as markers; ratio panel: each year / the first year per fb^-1 (eras.ERAS luminosities). OS data: Ds-mass SR excluded (blind band); --ss: SS data, odd events. Not with
+--add/--mc-sr-excl/--br-rw/--dy-sf/--years. Figure name stage1_mass_<var>_by_cut_stackyears_<y1>_...
+(stage2_mass_<var>_by_cut_s1eff90_stackyears_... with --key2).
+
 Binning widens as the cut tightens (DS_NSIDE / PHI_WIDTH): Ds_mass 10/20/26/52 MeV,
 phi_mass 2/4/5/8 MeV with edges on the phi window (2/3/5/6 MeV without one).
 """
+import os
 import sys
 
 import numpy as np
@@ -135,6 +150,12 @@ def _win_tag(name, w):   # file-name piece, open upper edge written as Inf
 
 def _win_txt(lab, w):   # title piece
     return f" -- {lab} >= {w[0]:g} GeV" if w[1] >= 1e8 else f" -- {w[0]:g} <= {lab} < {w[1]:g} GeV"
+_years = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--years=")), None)
+YEARS = [y for y in _years.split(",") if y] if _years else []
+_stack = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--stack-years=")), None)
+STACK_YEARS = [y for y in _stack.split(",") if y] if _stack else []
+if STACK_YEARS and (ADD or MC_SR_EXCL or BR_RW or DY_SF or YEARS):
+    sys.exit("--stack-years is data only: not with --add/--tt/--mc-sr-excl/--br-rw/--dy-sf/--years")
 if SS and MC_SR_EXCL:
     sys.exit("--mc-sr-excl matches the blinded OS data; SS data is not blinded")
 BR_COLS = ["cand_gen_mode", "cand_gen_common_hf_pdgId"] if BR_RW else []
@@ -152,7 +173,8 @@ S1_EFF = 0.90
 if KEY2 is not None:
     PRED = f"{common.out_dir_for(KEY2, tool='BDT')}/Prediction"
 M_DS, M_PHI, SR_HALF = 1.96835, 1.019460, 0.040
-LUMI = common.ERAS[1]["lumi_pb"] + common.ERAS[2]["lumi_pb"]
+LUMI = (sum(e["lumi_pb"] for e in common.ERAS.values() if e["tag"][:4] in YEARS) if YEARS
+        else common.ERAS[1]["lumi_pb"] + common.ERAS[2]["lumi_pb"])
 SEL = [*common.SELECTION]  # corrected muon cuts + charge branches + n_bjet_corr
 
 CUTS = [
@@ -237,10 +259,19 @@ def ossel(a):
     return m
 
 
-def rd(name, extra):
-    return uproot.open(f"{PRED}/{name}.root")["Events"].arrays(
-        ["Ds_mass", "phi_mass", "score_dsmu", "event", "W_tmass_corr", "met_pt"] + SEL + extra
-        + (["score_dsmu_res"] if KEY2 is not None else []), library="np")
+def rd(name, extra, flat=False):
+    """flat=True: always the flat Prediction/<name>.root (the 2022 signal that defines the WPs)."""
+    cols = (["Ds_mass", "phi_mass", "score_dsmu", "event", "W_tmass_corr", "met_pt"] + SEL + extra
+            + (["score_dsmu_res"] if KEY2 is not None else []))
+    if not YEARS or flat:
+        return uproot.open(f"{PRED}/{name}.root")["Events"].arrays(cols, library="np")
+    parts = []
+    for y in YEARS:   # --years: the same file of every year, concatenated
+        path = f"{PRED}/{y}/{name}.root"
+        if not os.path.exists(path):
+            sys.exit(f"missing {path} (predict.py {MODEL_KEY} --year {y} --samples {name})")
+        parts.append(uproot.open(path)["Events"].arrays(cols, library="np"))
+    return {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
 
 
 # ---- stage-1 thresholds: same recipe as stage-2's training population ----
@@ -253,7 +284,7 @@ if KEY2 is None:
         THR[eff] = thr
 else:
     THR1, _n = common.stage1_threshold(dict(key=MODEL_KEY, tool="DNN", seed=42, eff_sig=S1_EFF))
-    _g = rd("Signal_merged", ["Ds_match", "mu_match", "weight"])
+    _g = rd("Signal_merged", ["Ds_match", "mu_match", "weight"], flat=True)
     _gm = ossel(_g) & _g["Ds_match"].astype(bool) & _g["mu_match"].astype(bool)
     _s1, _s2, _sw = _g["score_dsmu"][_gm], _g["score_dsmu_res"][_gm], _g["weight"][_gm]
     THR2 = {e: float(np.quantile(_s2, 1 - e)) for e in (0.90, 0.70, 0.50)}
@@ -277,6 +308,116 @@ def colmask(s1, s2, eff):
 
 def bin_key(eff):   # binning per column: with --key2 the stage-1-only column uses the eps90 bins
     return eff if KEY2 is None else (S1_EFF if eff is None else eff)
+
+YEAR_STYLE = {"2022": ("black", "s"), "2023": ("#c0392b", "o"), "2024": ("#4a90c2", "^"),
+              "2025": ("#5a9e78", "v")}
+
+
+def draw_years():
+    """--years: per-fb data spectra of several years, one column per stage-1 cut (data only)."""
+    D = {}
+    for y in STACK_YEARS:
+        lumi = sum(e["lumi_pb"] for e in common.ERAS.values() if e["tag"][:4] == y) / 1000.0
+        if lumi <= 0:
+            sys.exit(f"--years: no luminosity for {y} in eras.ERAS")
+        path = f"{PRED}/{y}/{'Data_SS_merged' if SS else 'Data_OS_merged'}.root"
+        if not os.path.exists(path):
+            sys.exit(f"missing {path} (predict.py {MODEL_KEY} --year {y})")
+        with uproot.open(path)["Events"] as t:
+            d = t.arrays(["Ds_mass", "phi_mass", "score_dsmu", "event", "W_tmass_corr", "met_pt"] + SEL
+                         + (["score_dsmu_res"] if KEY2 is not None else []), library="np")
+        common.check_charge_config(d, SS, f"data {y}")
+        dk = ossel(d) & (SS | (np.abs(d["Ds_mass"] - M_DS) >= SR_HALF))
+        D[y] = dict(Ds_mass=d["Ds_mass"][dk], phi_mass=phi_clip(d["phi_mass"][dk]),
+                    score=d["score_dsmu"][dk], lumi=lumi,
+                    score2=d["score_dsmu_res"][dk] if KEY2 is not None else None)
+        print(f"{y} {'SS' if SS else 'OS'} data: {len(d['Ds_mass']):,} rows -> {dk.sum():,} after selection"
+              + ("+odd events" if SS else "+Ds-SR-excluded") + f", {lumi:.2f} fb^-1")
+    ref = STACK_YEARS[0]
+    for branch, xlabel, edges_fn, blind_half, refline in VARS:
+        ncols = len(CUTS)
+        fig = plt.figure(figsize=(7.2 * ncols, 7.5))
+        outer = gridspec.GridSpec(1, ncols, figure=fig, wspace=0.30)
+        for col, (eff, lbl) in enumerate(CUTS):
+            bins = edges_fn(bin_key(eff))
+            bc = 0.5 * (bins[1:] + bins[:-1])
+            widths = np.diff(bins)
+            width = widths[0]
+            scale = width / widths
+            vis = ~((np.abs(bc - M_DS) < blind_half) if blind_half else np.zeros_like(bc, dtype=bool))
+            inner = gridspec.GridSpecFromSubplotSpec(2, 1, subplot_spec=outer[col],
+                                                     height_ratios=[3, 1], hspace=0.05)
+            ax, rax = fig.add_subplot(inner[0]), fig.add_subplot(inner[1])
+            H, bottom = {}, np.zeros(len(bc))
+            for y in STACK_YEARS:
+                X = D[y]
+                m = colmask(X["score"], X["score2"], eff)
+                h, _ = np.histogram(X[branch][m], bins=bins)
+                assert m.sum() - h.sum() <= 5, f"{y} {branch} {lbl}: {m.sum() - h.sum()} rows dropped as overflow"
+                H[y] = h
+                hv = np.where(vis, h, 0)
+                cl, mk = YEAR_STYLE.get(y, ("grey", "x"))
+                ax.bar(bc, hv * scale, width=widths, bottom=bottom, color=cl, alpha=0.55, edgecolor="none",
+                       label=f"{y}  {X['lumi']:.1f} fb$^{{-1}}$  N={h.sum():,}"
+                             f"  ({h.sum() / X['lumi']:,.0f} / fb$^{{-1}}$)")
+                bottom = bottom + hv * scale
+                if y != ref:
+                    with np.errstate(invalid="ignore", divide="ignore"):
+                        hr = H[ref] / D[ref]["lumi"]
+                        r = np.where(vis & (H[ref] > 0) & (h > 0), (h / X["lumi"]) / hr, np.nan)
+                        re = r * np.sqrt(1.0 / np.maximum(h, 1) + 1.0 / np.maximum(H[ref], 1))
+                    rax.errorbar(bc, r, yerr=re, fmt=mk, ms=3.5, color=cl, elinewidth=1.0)
+            tot = sum(H.values())
+            tv = np.where(vis, tot, 0)
+            lumi_all = sum(D[y]["lumi"] for y in STACK_YEARS)
+            ax.errorbar(bc, np.where(vis, tot * scale, np.nan), yerr=np.sqrt(tv) * scale, fmt="o", ms=4,
+                        color="black", elinewidth=1.2,
+                        label=f"sum {lumi_all:.1f} fb$^{{-1}}$  N={tot.sum():,}")
+            peak = float(np.nanmax(np.where(vis, (tot + np.sqrt(tv)) * scale, np.nan)))
+            if blind_half:
+                ax.axvspan(M_DS - blind_half, M_DS + blind_half, color="grey", alpha=0.15, zorder=0)
+                rax.axvspan(M_DS - blind_half, M_DS + blind_half, color="grey", alpha=0.15)
+            if refline:
+                ax.axvline(refline, color="green", ls=":", lw=1.4)
+            ax.set_xlim(bins[0], bins[-1])
+            ax.set_ylim(0, peak * 1.5 if peak > 0 else 1.0)
+            ax.tick_params(labelbottom=False)
+            ax.set_ylabel(f"Events / {width * 1000:.0f} MeV", fontsize=14 if col else None)
+            ax.legend(fontsize=8, loc="upper right")
+            ax.set_title(lbl, fontsize=13, pad=6)
+            if col == 0:
+                hep.cms.label(ax=ax, data=True, text="Preliminary", rlabel="(13.6 TeV)", fontsize=10)
+            rax.axhline(1.0, color="black", lw=1.0)
+            rax.set_ylim(0.0, 1.99)
+            rax.set_yticks([0.5, 1.0, 1.5])
+            rax.set_xlim(bins[0], bins[-1])
+            rax.set_xlabel(xlabel)
+            if col == 0:
+                rax.set_ylabel(f"year / {ref} (per fb$^{{-1}}$)", fontsize=12)
+            print(f"{branch} col={lbl!r}: " + "  ".join(
+                f"{y} N={H[y].sum():,} ({H[y].sum() / D[y]['lumi']:,.1f}/fb)" for y in STACK_YEARS)
+                + f"  sum N={tot.sum():,}")
+        var_tex = r"$M(K^+K^-\pi^\pm)$" if branch == "Ds_mass" else r"$M(K^+K^-)$"
+        fig.suptitle((f"Stage-1 ({MODEL_KEY} DNN, trained on 2022) score cut scan -- {var_tex} -- " if KEY2 is None
+                      else f"Stage-1 ({MODEL_KEY} DNN) eps{round(100 * S1_EFF)} + stage-2 ({KEY2} BDT) WP2 scan"
+                           f" (both trained on 2022) -- {var_tex} -- ")
+                     + ("SS data, odd events" if SS else "OS data, Ds-SR excluded") + " -- years stacked"
+                     + (_win_txt("m$_T$", MT) if MT else "") + (_win_txt(r"$p_T^{miss}$", MET) if MET else ""),
+                     fontsize=15)
+        out = common.fig_path("closure", (f"stage1_mass_{branch}_by_cut" if KEY2 is None
+                                          else f"stage2_mass_{branch}_by_cut_s1eff{round(100 * S1_EFF)}")
+                              + f"_stackyears_{'_'.join(STACK_YEARS)}"
+                              + ("_ss" if SS else "")
+                              + (_win_tag("mt", MT) if MT else "") + (_win_tag("met", MET) if MET else "")
+                              + ".png", **(dict(key=MODEL_KEY) if KEY2 is None else dict(key=KEY2, tool="BDT")))
+        plt.savefig(out, dpi=120, bbox_inches="tight")
+        plt.close(fig)
+        print(f"Saved {out}")
+
+
+if STACK_YEARS:
+    draw_years()
+    sys.exit(0)
 
 # ---- W+jets GenTag: base selection (OS + b-veto + score>-1), full mass range ----
 w = rd("WtoLNu2Jets_SS_merged" if SS else "WtoLNu2Jets_merged", list(dict.fromkeys(["cand_gen_mode", "weight"] + BR_COLS)))
@@ -505,6 +646,7 @@ for branch, xlabel, edges_fn, blind_half, refline in VARS:
                  + (" x DY jet-bin SF" if DY_SF else "")
                  + ("".join(f" + {k}" for k in EXTRA) and " -- W+jets" + "".join(f" + {k}" for k in EXTRA))
                  + (" -- SS, odd events" if SS else "")
+                 + (" -- " + "+".join(YEARS) if YEARS else "")
                  + (_win_txt("m$_T$", MT) if MT else "")
                  + (_win_txt(r"$p_T^{miss}$", MET) if MET else ""),
                  fontsize=15)
@@ -516,6 +658,7 @@ for branch, xlabel, edges_fn, blind_half, refline in VARS:
                           + ("_brrw" if BR_RW else "")
                           + ("_dysf" if DY_SF else "")
                           + ("_ss" if SS else "")
+                          + ("_years_" + "_".join(YEARS) if YEARS else "")
                           + (_win_tag("mt", MT) if MT else "") + (_win_tag("met", MET) if MET else "")
                           + ".png", **(dict(key=MODEL_KEY) if KEY2 is None else dict(key=KEY2, tool="BDT")))
     plt.savefig(out, dpi=120, bbox_inches="tight")

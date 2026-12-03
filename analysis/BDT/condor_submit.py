@@ -33,6 +33,13 @@ argv = sys.argv[1:]
 TRAIN_ONLY = "--train-only" in argv
 PREDICT = "--predict" in argv
 argv = [x for x in argv if x not in ("--train-only", "--predict")]
+YEAR = None
+if "--year" in argv:   # --predict only: predict.py --year (Samples/<Y>/ -> Prediction/<Y>/)
+    i = argv.index("--year")
+    YEAR = argv[i + 1]
+    argv = argv[:i] + argv[i + 2:]
+    if not PREDICT:
+        sys.exit("--year only makes sense with --predict")
 REGION = None
 if "--region" in argv:   # --predict only: score the control region (predict.py --region)
     i = argv.index("--region")
@@ -102,8 +109,8 @@ def submit_predict():
     if not os.path.exists(f"{OUTDIR}/bdt_model.pkl"):
         sys.exit(f"no trained model in {OUTDIR}")
     os.makedirs("condor_logs", exist_ok=True)
-    rarg = f" --region {REGION}" if REGION else ""
-    rtag = f"{REGION}_" if REGION else ""
+    rarg = (f" --region {REGION}" if REGION else "") + (f" --year {YEAR}" if YEAR else "")
+    rtag = (f"{REGION}_" if REGION else "") + (f"{YEAR}_" if YEAR else "")
     for smp in samples:
         submit_description = f"""
 executable = ../DNN/run_predict.sh
@@ -120,7 +127,7 @@ max_retries = 1
 should_transfer_files = NO
 queue 1
 """
-        print(f"Submitting predict {BKG} seed={SEED} on {smp} -> {OUTDIR}/Prediction")
+        print(f"Submitting predict {BKG} seed={SEED} on {smp} -> {OUTDIR}/Prediction{'/' + YEAR if YEAR else ''}")
         subprocess.run(["condor_submit"], input=submit_description.encode())
 
 

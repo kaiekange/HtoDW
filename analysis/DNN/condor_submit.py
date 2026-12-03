@@ -18,6 +18,8 @@ Prediction/ dirs from costing ~8 GB of EOS for files nobody reads.
 then submitted per sample with run_predict.sh. Its scheduler log goes to
 condor_logs/HTCondor_train_DNN_<tag>.log, next to the earlier train-only jobs.
 
+--year Y (--predict only, 2026-12-03): predict.py --year Y (Samples/<Y>/ -> Prediction/<Y>/),
+log name gets _<Y>.
 --predict scores an already-trained model only (run_predict.sh, never retrains): ONE job
 per sample in --samples (required), 8 cpus / 24G each, scheduler log
 condor_logs/HTCondor_predict_DNN_<tag>_<sample>.log. The samples are read from
@@ -37,6 +39,13 @@ argv = sys.argv[1:]
 TRAIN_ONLY = "--train-only" in argv
 PREDICT = "--predict" in argv
 argv = [x for x in argv if x not in ("--train-only", "--predict")]
+YEAR = None
+if "--year" in argv:   # --predict only: score Samples/<Y>/ (predict.py --year)
+    i = argv.index("--year")
+    YEAR = argv[i + 1]
+    argv = argv[:i] + argv[i + 2:]
+    if not PREDICT:
+        sys.exit("--year only makes sense with --predict")
 REGION = None
 if "--region" in argv:   # --predict only: score Samples/CR/<R>/ (predict.py --region)
     i = argv.index("--region")
@@ -105,8 +114,8 @@ def submit_predict():
     if not os.path.exists(f"{OUTDIR}/phipimu_model.pt"):
         sys.exit(f"no trained model in {OUTDIR}")
     os.makedirs("condor_logs", exist_ok=True)
-    rarg = f" --region {REGION}" if REGION else ""
-    rtag = f"{REGION}_" if REGION else ""
+    rarg = (f" --region {REGION}" if REGION else "") + (f" --year {YEAR}" if YEAR else "")
+    rtag = (f"{REGION}_" if REGION else "") + (f"{YEAR}_" if YEAR else "")
     for smp in samples:
         submit_description = f"""
 executable = run_predict.sh
@@ -123,7 +132,7 @@ max_retries = 1
 should_transfer_files = NO
 queue 1
 """
-        print(f"Submitting predict {BKG} seed={SEED} on {smp} -> {OUTDIR}/Prediction")
+        print(f"Submitting predict {BKG} seed={SEED} on {smp} -> {OUTDIR}/Prediction{'/' + YEAR if YEAR else ''}")
         subprocess.run(["condor_submit"], input=submit_description.encode())
 
 

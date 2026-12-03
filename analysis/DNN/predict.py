@@ -5,6 +5,13 @@ score_dsmu added.
     python3 predict.py wjets                  # score with the W+jets-trained model
     python3 predict.py ssdata 101             # score the seed-101 model
     python3 predict.py ssdata 101 --samples HtoDsW,HtoDsstW,Data
+    python3 predict.py ssdata_f45 --year 2024 --samples Data_OS_merged
+
+--year Y (2026-12-03): score Samples/<Y>/ (with the model trained on 2022) into
+Prediction/<Y>/<name>.root -- also for --year 2022, so a re-score of the current 2022 skim never
+overwrites the flat Prediction/<name>.root that the plain call (no --year) still writes. A
+stage-2 key reads its stage-1 model's Prediction/<Y>/. Year-dependent inputs (b-tagger:
+2022 PNet, 2023 ParT, 2024 UParT) are NOT harmonised -- the user accepts that for a first look.
 
 The model directory is resolved from the same common.TRAININGS table the training
 used, so the model, its scaler and its Prediction/ output can never be crossed.
@@ -39,7 +46,7 @@ import common
 from common import SAMPLES_DIR, TREE
 
 USAGE = (f"usage: python3 {os.path.basename(__file__)} "
-         f"<{'|'.join(common.TRAININGS)}> [seed] [--samples a,b,c] [--region R]")
+         f"<{'|'.join(common.TRAININGS)}> [seed] [--samples a,b,c] [--region R] [--year Y]")
 
 # Everything in Samples/. Defined ONCE in common.py and imported here, so DNN and BDT
 # necessarily score the same files -- these were two hand-maintained literal lists that
@@ -53,6 +60,17 @@ SAMPLES = ALL_SAMPLES
 # --region R scores the control-region skim Samples/CR/<R>/<name>.root (make_samples_nano.py
 # --region) into Prediction/<R>_<name>.root, beside the SR files. A stage-2 key reads the
 # stage-1 model's Prediction/<R>_<name>.root instead (stage-1 must have scored that region).
+YEAR, YEAR_SUB = "2022", ""   # no --year: 2022 into the flat Prediction/ (unchanged)
+if "--year" in argv:
+    i = argv.index("--year")
+    if i + 1 >= len(argv):
+        sys.exit(USAGE)
+    YEAR = argv[i + 1]
+    YEAR_SUB = f"/{YEAR}"
+    argv = argv[:i] + argv[i + 2:]
+SAMPLES_YEAR_DIR = f"{os.path.dirname(SAMPLES_DIR)}/{YEAR}"
+if not os.path.isdir(SAMPLES_YEAR_DIR):
+    sys.exit(f"--year {YEAR}: no {SAMPLES_YEAR_DIR}")
 REGION = None
 if "--region" in argv:
     i = argv.index("--region")
@@ -79,7 +97,7 @@ feats = cfg["features"]
 SEED = int(argv[1]) if len(argv) == 2 else common.SEED_DEFAULT
 
 MODEL_DIR = common.out_dir_for(BKG, tool="DNN", seed=SEED)
-OUT_DIR = f"{MODEL_DIR}/Prediction"
+OUT_DIR = f"{MODEL_DIR}/Prediction{YEAR_SUB}"
 os.makedirs(OUT_DIR, exist_ok=True)
 
 # A stage-2 config scores from its stage-1 model's Prediction/ dir (a superset of
@@ -87,14 +105,14 @@ os.makedirs(OUT_DIR, exist_ok=True)
 # downstream consumer reads one file. The stage-1 threshold is NOT applied here --
 # every row gets a score, the cut goes downstream, matching the philosophy above.
 s1 = cfg.get("stage1_cut")
-IN_DIR = (f"{common.out_dir_for(s1['key'], s1.get('tool', 'DNN'), s1.get('seed'))}/Prediction"
-          if s1 else SAMPLES_DIR)
+IN_DIR = (f"{common.out_dir_for(s1['key'], s1.get('tool', 'DNN'), s1.get('seed'))}/Prediction{YEAR_SUB}"
+          if s1 else SAMPLES_YEAR_DIR)
 IN_PREFIX = ""
 if REGION is not None:
     if s1:
         IN_PREFIX = f"{REGION}_"
     else:
-        IN_DIR = f"{SAMPLES_DIR}/CR/{REGION}"
+        IN_DIR = f"{SAMPLES_YEAR_DIR}/CR/{REGION}"
 OUT_PREFIX = f"{REGION}_" if REGION else ""
 SCORE_BRANCH = cfg["score_branch"]
 
@@ -119,7 +137,7 @@ for name in SAMPLES:
         if s1:
             sys.exit(f"  {name}: {path} missing -- stage-1 must score {name} first "
                      f"(predict.py {s1['key']} --samples ...,{name}"
-                     f"{' --region ' + REGION if REGION else ''})")
+                     f"{' --region ' + REGION if REGION else ''}{' --year ' + YEAR if YEAR_SUB else ''})")
         print(f"  {name:24s} MISSING -- skipped")
         continue
 
