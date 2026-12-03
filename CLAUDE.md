@@ -106,6 +106,17 @@ keeps only the highest-Ds_pt candidate, so the nano has one row per event. GenTa
   Pythia `addChannel ... 103`，W 可能按各向同性衰变 ⇒ 信号 MC 没有 sin²θ*、接受度有偏。第一步先在信号 nano GenPart 上看 gen 级 cosθ*（等用户点头）。
   详见 memory `project_angular_distribution_idea`。
 
+### 2024 MC：W+jets 按味道拆；WtoMuNu 生产移植到 15_0_2 + smoke（另一 session）
+
+- 2024（RunIII2024Summer24MiniAODv6）DY/W 按轻子味道拆。**用户定**：W 用 `WtoMuNu-2Jets_Bin-{0,1,2}J` + `WtoTauNu-…`（XSDB 给的是 ℓν 截面 → 每个味道 ×1/3，
+  每个 (味道, bin) 各自的 sumw 分母），**先做 WtoMuNu**；DY 暂缓；ttbar 同名（截面同 2022）。GT **`150X_mcRun3_2024_realistic_v4`**；**以后 MC 输入一律 `cms-xrd-global.cern.ch`**；
+  输出放 T2_BE_IIHE（`/store/user/kakang/H2DW/Analysis/NanoMVA/MC/2024/WtoMuNu2Jets_<bin>_H_phipimu_GenTag[_SS]/`，剩好几 TB），log 在 EOS。
+- 15_0_2 `97aceb5`（已 push）：从 13_0_13 拷 GenTag/NTrueInt producer、MC pset、condor 三件套；GenTag 的 tightId → jetid.json（同 data producer），cff 加 lazyEval；
+  cmsRun 写本地 scratch → 容器内 release 的 xrdcp 到 IIHE。DAS dump `condor/das/WMu{0,1,2}_2024.txt` 冻结（7229/9349/9686 = DAS）。
+- 本地 smoke 通过：GenTag vs nominal 同行、共有分支逐位同（官方 HTXS_* 未初始化除外）；下游要的 MC 分支都在；nano v15 改名同 2024 data。每个输出文件固定 ~2.2 MB。
+- **condor smoke cluster 20376784（lxplus983，WMu0 JOBID 0）session 结束时在跑，结果未查**：查 IIHE 输出、genEventCount、EOS log、实测时间/大小。
+  **正式提交等用户确定**。详见 memory `project_2024_mc_production`。
+
 ## 上一 Session (2026-12-02)
 
 ### 2023 MC：坏 job 两边删、全量验收；Corrections 接 2023 MC；首轮 SR（--no-recoil）完成
