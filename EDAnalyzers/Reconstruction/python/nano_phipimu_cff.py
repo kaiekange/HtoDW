@@ -358,6 +358,9 @@ phipimuCandTable = simpleSingletonCandidateFlatTableProducer.clone(
 phipimuCandGenTag = cms.EDProducer(
     "HDsPhiPiMuGenTagProducer",
     sameSignPi = cms.bool(False),
+    # same 2024 jetid.json as phipimuCand
+    jetIdFile  = cms.FileInPath("EDAnalyzers/Reconstruction/data/jetid_2024_Summer24.json"),
+    jetIdName  = cms.string("AK4PUPPI_Tight"),
 )
 
 _phipimu_gentag_vars = {}
@@ -677,6 +680,9 @@ _phipimu_gentag_vars['cand_gen_ntrue_pi'] = Var("userInt('cand_gen_ntrue_pi')", 
 _phipimu_gentag_vars['cand_gen_mode'] = Var("userInt('cand_gen_mode')", int)
 _phipimu_gentag_vars["nCandidates"] = Var("userInt('nCandidates')", int, doc="Ds(*) candidates passing all cuts in the event")
 
+# 15_0_X lazy evaluation, same reason as _phipimu_vars above.
+for _v in _phipimu_gentag_vars.values():
+    _v.lazyEval = cms.untracked.bool(True)
 
 phipimuCandGenTagTable = simpleSingletonCandidateFlatTableProducer.clone(
     src       = cms.InputTag("bestPhiPiMuCand"),
