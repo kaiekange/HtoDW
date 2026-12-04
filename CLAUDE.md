@@ -80,7 +80,19 @@ keeps only the highest-Ds_pt candidate, so the nano has one row per event. GenTa
 - Input MiniAOD on XRootD: `root://maite.iihe.ac.be//store/user//kakang/Analysis/ggHtoDsW_phipi/` (DsstW: `ggHtoDsstW_phipi/`; `output_188` there is bad and is skipped in the config)
 - Nano outputs: `/eos/home-k/kakang/H2DW/Analysis/NanoMVA/{MC,Data}/`; merged skims: `NanoMVA/Samples/<year>/` (since 2026-11-12: `2022/` = 2022+2022EE, all groups; `2023/` = 2023+2023BPix, data only; group/file names identical, `common.SAMPLES_DIR` = `Samples/2022`)
 
-## Last Session (2026-12-03)
+## Last Session (2026-12-04)
+
+### 2024 WtoMuNu OS 正式提交（15_0_2 condor）
+
+- 12-03 的 condor smoke（cluster 20376784，WMu0 OS GenTag JOBID 0）**通过**：rv0、2h41m、RSS 1.5 GB；10 个文件全读、拷到 IIHE；`output_0.root` 4.28 MB、687 行；
+  genEventCount 659075 = TrigReport = DAS 这 10 个文件 nevents 之和（逐位）。
+- **用户逐组说"一口气交"**，OS GenTag、10 文件/job：WMu0 JOBID 1–722 → cluster 20387235（JOBID 0 用 smoke 的，不重跑）；WMu1 0–934 → 20399756；WMu2 0–968 → 20403976
+  （1J/2J 没有 condor smoke）。
+- 15:55 状态：0J 722 个全 rv0（exec 48 min–3.7 h，节点快慢差），EOS log 全部文件读完 + copied；1J 860/935 rv0（中位 1.3 h），已结束的全读完；2J 排队。
+- **用户：验收不急**。还没做：逐 JOBID genEventCount vs DAS nevents 对账、IIHE 文件数/大小。SS（723/935/969 job）和 WtoTauNu（未移植）等用户定。
+  详见 memory `project_2024_mc_production`。
+
+## 上一 Session (2026-12-03)
 
 ### DY jet-bin SF 按年；recoil map 重推 + 逐组重跑；按年打分；三年/两年合并画图；角分布想法
 
@@ -116,26 +128,3 @@ keeps only the highest-Ds_pt candidate, so the nano has one row per event. GenTa
 - 本地 smoke 通过：GenTag vs nominal 同行、共有分支逐位同（官方 HTXS_* 未初始化除外）；下游要的 MC 分支都在；nano v15 改名同 2024 data。每个输出文件固定 ~2.2 MB。
 - **condor smoke cluster 20376784（lxplus983，WMu0 JOBID 0）session 结束时在跑，结果未查**：查 IIHE 输出、genEventCount、EOS log、实测时间/大小。
   **正式提交等用户确定**。详见 memory `project_2024_mc_production`。
-
-## 上一 Session (2026-12-02)
-
-### 2023 MC：坏 job 两边删、全量验收；Corrections 接 2023 MC；首轮 SR（--no-recoil）完成
-
-- **2023 MC 坏 job**：1201 原前缀重交 99 个只救回 9 个 JOBID → **用户定：剩下 52 个 JOBID 两边删、不再试**（名单 13_0_13 `condor/condor_logs/MC2023_bad_jobs_dropped_20261202.txt`）。
-  全量验收（condor，一次性脚本已删）0 问题；未删样本 genEventCount = DAS 逐位，删过的保留 95.1–99.5%。
-- **用户定**：JER 2023 `Summer23Prompt23_RunCv1234_JRV3_MC`、BPix `Summer23BPixPrompt23_RunD_JRV3_MC`（JME 2026-07-15 目录；各 era tag 见 memory `reference_jer_tags_per_era`）；
-  W+jets 2023 截面同 2022；MC 光度 17.981 / 9.516 fb⁻¹；**2023 信号 MC 先不做**；DY jet-bin SF 用 2023 zmumu 拟合、**拟完和 2022 比较**。
-- **Corrections**（branch corrections）：jme_direct 2023 → 2026-07-15 + `JER_TAG`；lum 2023 PU key；btv/效率图 builder 按 era tagger（ParT）；normalization 2023 lumi、ext1 只并 2022；
-  新 `condor/condor_submit_normalization.py`。回归：2022 MC 和 2023/2023BPix/2024 data 的 friend、builder 计数、skim worker 新旧逐位相同。32 张效率图、32 个 normalization.json 已写。
-- **15_0_5**：`make_samples_nano` 加 2023 MC 组（无 ext1/信号）和 `--no-recoil`（首轮用，meta 标 NO_RECOIL，merge 不许混）；`recoil_zmumu.py`/`fit_dy_jetbin_zmumu.py` 加 `--year`（2022 默认不变）。
-- **首轮 SR `--correct`**（DY/W `--no-recoil`）230 job 全 rv0。第一次 230 个一次全交 → batch 节点读 EOS FUSE 大量 `OSError [Errno 5]`（文件在 lxplus 可读）→ 用户叫删；**用户："一个一个交"** → 逐组交后 0 失败。
-  zmumu（OS：DY、TT、W）全 rv0 并 merge（DY/W `--no-recoil`）。condor 现在把 1 核 4 GB 自动改为 2 核 6 GB。
-- **DY jet-bin SF 拟合**（`fit_dy_jetbin_zmumu.py`，新增 `--year=2022+2023` 合拟）：2022 当前 skim 重跑 0.807/0.763/1.168（common 里 0.802/0.765/1.155 是 10-21 无 JME skim 的；
-  重跑覆盖了 2022 旧图）；**2023 0.820/0.820/1.236**；合拟 0.814/0.792/1.202。2023 比 2022 高（单因子 0.906 vs 0.864），只计统计 χ²=54.7/3，按拟合 χ²/ndf≈10 放大误差后约 5/3。
-- 待用户定：2023 用单独值还是合拟值；2022 是否换成重跑值。之后 `common.DY_JETBIN_SF` 按 era → `recoil_zmumu.py --year=2023` → 第二轮带 map 重跑 SR+zmumu、SS zmumu → merge。
-  详见 memory `project_2023_mc_downstream`。2025 OS：Muon1 2025D 又 1 个 8901 已 resubmit，其余 13 任务 100%。
-
-### 我犯的错
-1. 230 个 skim job 一次全交，没按分批规则。
-2. 重交时把同名的旧 job log（AFS 缓存）当成新一轮的 I/O 错误，hold 了正常 job（已 release、已更正）；判失败要只看 scheduler log。
-3. 两次等待脚本误报：只数 005 漏看 004 requeued；正则 `return value 0$` 没匹配 `(return value 0)`。

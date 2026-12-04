@@ -2,6 +2,29 @@
 
 从 CLAUDE.md 移出的旧 session 记录，原文未改。CLAUDE.md 只保留最近两次。
 
+## 上一 Session (2026-12-02)
+
+### 2023 MC：坏 job 两边删、全量验收；Corrections 接 2023 MC；首轮 SR（--no-recoil）完成
+
+- **2023 MC 坏 job**：1201 原前缀重交 99 个只救回 9 个 JOBID → **用户定：剩下 52 个 JOBID 两边删、不再试**（名单 13_0_13 `condor/condor_logs/MC2023_bad_jobs_dropped_20261202.txt`）。
+  全量验收（condor，一次性脚本已删）0 问题；未删样本 genEventCount = DAS 逐位，删过的保留 95.1–99.5%。
+- **用户定**：JER 2023 `Summer23Prompt23_RunCv1234_JRV3_MC`、BPix `Summer23BPixPrompt23_RunD_JRV3_MC`（JME 2026-07-15 目录；各 era tag 见 memory `reference_jer_tags_per_era`）；
+  W+jets 2023 截面同 2022；MC 光度 17.981 / 9.516 fb⁻¹；**2023 信号 MC 先不做**；DY jet-bin SF 用 2023 zmumu 拟合、**拟完和 2022 比较**。
+- **Corrections**（branch corrections）：jme_direct 2023 → 2026-07-15 + `JER_TAG`；lum 2023 PU key；btv/效率图 builder 按 era tagger（ParT）；normalization 2023 lumi、ext1 只并 2022；
+  新 `condor/condor_submit_normalization.py`。回归：2022 MC 和 2023/2023BPix/2024 data 的 friend、builder 计数、skim worker 新旧逐位相同。32 张效率图、32 个 normalization.json 已写。
+- **15_0_5**：`make_samples_nano` 加 2023 MC 组（无 ext1/信号）和 `--no-recoil`（首轮用，meta 标 NO_RECOIL，merge 不许混）；`recoil_zmumu.py`/`fit_dy_jetbin_zmumu.py` 加 `--year`（2022 默认不变）。
+- **首轮 SR `--correct`**（DY/W `--no-recoil`）230 job 全 rv0。第一次 230 个一次全交 → batch 节点读 EOS FUSE 大量 `OSError [Errno 5]`（文件在 lxplus 可读）→ 用户叫删；**用户："一个一个交"** → 逐组交后 0 失败。
+  zmumu（OS：DY、TT、W）全 rv0 并 merge（DY/W `--no-recoil`）。condor 现在把 1 核 4 GB 自动改为 2 核 6 GB。
+- **DY jet-bin SF 拟合**（`fit_dy_jetbin_zmumu.py`，新增 `--year=2022+2023` 合拟）：2022 当前 skim 重跑 0.807/0.763/1.168（common 里 0.802/0.765/1.155 是 10-21 无 JME skim 的；
+  重跑覆盖了 2022 旧图）；**2023 0.820/0.820/1.236**；合拟 0.814/0.792/1.202。2023 比 2022 高（单因子 0.906 vs 0.864），只计统计 χ²=54.7/3，按拟合 χ²/ndf≈10 放大误差后约 5/3。
+- 待用户定：2023 用单独值还是合拟值；2022 是否换成重跑值。之后 `common.DY_JETBIN_SF` 按 era → `recoil_zmumu.py --year=2023` → 第二轮带 map 重跑 SR+zmumu、SS zmumu → merge。
+  详见 memory `project_2023_mc_downstream`。2025 OS：Muon1 2025D 又 1 个 8901 已 resubmit，其余 13 任务 100%。
+
+### 我犯的错
+1. 230 个 skim job 一次全交，没按分批规则。
+2. 重交时把同名的旧 job log（AFS 缓存）当成新一轮的 I/O 错误，hold 了正常 job（已 release、已更正）；判失败要只看 scheduler log。
+3. 两次等待脚本误报：只数 005 漏看 004 requeued；正则 `return value 0$` 没匹配 `(return value 0)`。
+
 ## 上一 Session (2026-12-01)
 
 ### lxplus8 停用 → el8 release 的 condor job 包 cmssw-el8；2025 OS CRAB 重交；2023 MC 99 个坏 job 重交；补 push
