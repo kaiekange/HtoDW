@@ -2,6 +2,44 @@
 
 从 CLAUDE.md 移出的旧 session 记录，原文未改。CLAUDE.md 只保留最近两次。
 
+## 上一 Session (2026-12-03)
+
+### DY jet-bin SF 按年；recoil map 重推 + 逐组重跑；按年打分；三年/两年合并画图；角分布想法
+
+- **2023 data 每 fb⁻¹ 比 2022 高约 30%（11-12 发现）**：zmumu CR（Z 窗 + φ20）里 MC 也高——data 2103→2830/fb（×1.345），MC（DY+TT+W）2431→3128/fb（×1.286）。
+  两年截面相同 → 2023 的 ε×A 本身高约 29%，MC 描述了；剩下约 5%（主要 2023BPix，data/MC 0.941，其余 0.86–0.89）就是 DY 单因子 0.864 vs 0.906。ε 为何变高未查；SR 等第二轮 merge 再比。
+- **用户定**：DY SF 每年用本年单独拟合、且用最新的（"那肯定用最新的"）——2022 = 12-02 当前 skim 重拟 0.807/0.763/1.168（不是 10-21 无 JME skim 的 0.802/0.765/1.155），
+  2023 = 0.820/0.820/1.236；不用合拟。A/B 两组 2022 值拟合脚本完全相同，只差样本版本（11-04 corrections 重跑、zmumu 第二 μ tight iso、JME 链）。
+- `common.DY_JETBIN_SF` 改为按 era id（1,2→2022；3,4→2023），`dy_jetbin_sf` 要 `era` 列、缺列或未知 (era, jet_bin) 报错；8 个调用文件在 `jet_bin` 旁加 `era`。
+  真实文件测试每 (era, jet_bin) 值正确、三种错误都报错。**`check_mu_tkiso_eff.py:165`（未 commit）用 `DY_JETBIN_SF[jb]`，现在坏了，没动**。
+- 2022 recoil map 是按旧 SF 推的 → 用户同意重推 + 重跑。`recoil_zmumu.py` 加 `--new-map`：旧 `recoil_<era>.npz` 须先改名（存在就拒绝），只跳过 skim MET 对 map 的检查；
+  2022 skim 重跑后再不带 `--new-map` 跑一次，须复现 map 并通过检查。f45 用 raw MET，2022 recoil 变化不改 DNN 输入。
+- **recoil map**：2023/2023BPix 新推；2022/2022EE 旧 map 改名 `.oldSF_20261112`，`--new-map` 重推。2023 SR 全部 merged（DY/DY_SS/W/W_SS 带新 map）；
+  zmumu 带新 map 已 merge：2023 DY/W、2022 DY/W（Signal 已交）。**还差**：2023 DY_SS/W_SS/TT_SS zmumu；2022 DY/DY_SS/W/W_SS/Signal 的 SR、2022 SS zmumu
+  → merge → `recoil_zmumu.py --year=2022`（不带 `--new-map`）复推须逐位相同 → 2022 MC 重新打分。一次一个组。
+- **按年打分**：DNN/BDT 的 `predict.py` + `condor_submit.py` 加 `--year Y`（写 `Prediction/<Y>/`；不带 = 旧的平铺 2022 Prediction/）。ssdata_f45 已打：
+  2022/2023/2024 data OS+SS、2022/2023 W/TT/DY（SR）、2022/2023 zmumu（Data_OS/DY/TT/W，2022 加 Signal）；resdy：三年 Data_OS、两年 W/TT/DY。2025 下周再说。
+- **画图**：`draw_stage1_mass_by_score_cut.py` 加 `--stack-years=`（只 data，各年叠加）和 `--years=`（各年 Prediction 拼接做 MC vs data），都能配 `--key2`
+  （WP 阈值仍用平铺 2022 Signal）；`draw_cr_zmumu.py` 加 `--years=`（可配 `--eff`，不配 `--key2`）。
+  结果：OS sideband 三年合计 s1 ε90 54,995 → +WP2 90/70/50 40,541/23,224/12,052（2023 每 fb 高约 20%）。2022+2023 MC vs data：s1 only 高端 MC 偏高（ε50 0.76），
+  + stage-2 后三窗 data/MC 都在 0.93–1.08。zmumu 2022+2023：no cut k_DY 1.0005±0.0033；ε90 Z 窗 data 989/MC 965，Ds SR data 262/MC 245（真 Ds 137），
+  简单相减真 Ds data/MC ≈1.13±0.12。用户觉得本底剩太多（Run 3 光度还要 ×5）。**用户定：r12 RooFit 重拟等 2024 MC 出来**。
+- **用户提出角分布（H 标量 ⇒ W 纵向，μ 在 W 静止系 sin²θ*；φ 纵向 cos²θ_K）压 W+jets，待测**。现有特征里没有。隐患（未验证）：信号 fragment 里 H→W Ds 走
+  Pythia `addChannel ... 103`，W 可能按各向同性衰变 ⇒ 信号 MC 没有 sin²θ*、接受度有偏。第一步先在信号 nano GenPart 上看 gen 级 cosθ*（等用户点头）。
+  详见 memory `project_angular_distribution_idea`。
+
+### 2024 MC：W+jets 按味道拆；WtoMuNu 生产移植到 15_0_2 + smoke（另一 session）
+
+- 2024（RunIII2024Summer24MiniAODv6）DY/W 按轻子味道拆。**用户定**：W 用 `WtoMuNu-2Jets_Bin-{0,1,2}J` + `WtoTauNu-…`（XSDB 给的是 ℓν 截面 → 每个味道 ×1/3，
+  每个 (味道, bin) 各自的 sumw 分母），**先做 WtoMuNu**；DY 暂缓；ttbar 同名（截面同 2022）。GT **`150X_mcRun3_2024_realistic_v4`**；**以后 MC 输入一律 `cms-xrd-global.cern.ch`**；
+  输出放 T2_BE_IIHE（`/store/user/kakang/H2DW/Analysis/NanoMVA/MC/2024/WtoMuNu2Jets_<bin>_H_phipimu_GenTag[_SS]/`，剩好几 TB），log 在 EOS。
+- 15_0_2 `97aceb5`（已 push）：从 13_0_13 拷 GenTag/NTrueInt producer、MC pset、condor 三件套；GenTag 的 tightId → jetid.json（同 data producer），cff 加 lazyEval；
+  cmsRun 写本地 scratch → 容器内 release 的 xrdcp 到 IIHE。DAS dump `condor/das/WMu{0,1,2}_2024.txt` 冻结（7229/9349/9686 = DAS）。
+- 本地 smoke 通过：GenTag vs nominal 同行、共有分支逐位同（官方 HTXS_* 未初始化除外）；下游要的 MC 分支都在；nano v15 改名同 2024 data。每个输出文件固定 ~2.2 MB。
+- **condor smoke cluster 20376784（lxplus983，WMu0 JOBID 0）session 结束时在跑，结果未查**：查 IIHE 输出、genEventCount、EOS log、实测时间/大小。
+  **正式提交等用户确定**。详见 memory `project_2024_mc_production`。
+
+
 ## 上一 Session (2026-12-02)
 
 ### 2023 MC：坏 job 两边删、全量验收；Corrections 接 2023 MC；首轮 SR（--no-recoil）完成

@@ -649,6 +649,53 @@ FEATURE_SETS["prodtopo_v2"] = FeatureSpec(
     dira="dira",
     derived={k: DERIVED_F45[k] for k in ("dphi_rawmet_mu", "dphi_rawmet_Ds", "dphi_rawmet_Dsmu")})
 
+
+# f46 (2026-12-08, user decision): f45 + |cos theta'_K|, the phi helicity angle -- angle
+# between a kaon in the phi rest frame and the phi direction in the Ds rest frame. Ds -> phi pi
+# is P -> V P, so a real phi is longitudinal, dN/dcos = (3/2) cos^2; combinatorial KK is close
+# to flat in cos. |cos| because the distribution is symmetric (K+ and K- give -cos of each other,
+# so which kaon is used does not matter and no charge branch is needed). Same computation as
+# analysis/macros/draw_phi_helicity_signal.py (lab -> Ds -> phi, reco 3-momenta + PDG masses),
+# cross-checked there against -cos(K, pi) in the phi frame. Single-feature sculpting check
+# 2026-12-08: no SR peak in the non-resonant background (features/phi_helicity_sculpt_2022_2023.png).
+_M_K, _M_PI = 0.493677, 0.13957039
+
+
+def _p4(a, pre, m):
+    px, py, pz = (np.asarray(a[f"{pre}_{c}"], dtype=np.float64) for c in ("px", "py", "pz"))
+    return np.stack([np.sqrt(px**2 + py**2 + pz**2 + m**2), px, py, pz], axis=1)
+
+
+def _boost(p, ref):
+    """Boost 4-vectors p (N,4) = (E, px, py, pz) into the rest frame of ref (N,4)."""
+    b = ref[:, 1:] / ref[:, :1]
+    b2 = np.sum(b**2, axis=1)
+    g = 1.0 / np.sqrt(1.0 - b2)
+    bp = np.sum(b * p[:, 1:], axis=1)
+    k = (g - 1.0) * bp / b2 - g * p[:, 0]
+    return np.concatenate([(g * (p[:, 0] - bp))[:, None], p[:, 1:] + k[:, None] * b], axis=1)
+
+
+def abs_cos_theta_k(a):
+    k1, k2, pi = _p4(a, "Kp", _M_K), _p4(a, "Km", _M_K), _p4(a, "pi", _M_PI)
+    ds = k1 + k2 + pi
+    k1_ds = _boost(k1, ds)
+    phi_ds = k1_ds + _boost(k2, ds)
+    v, ax = _boost(k1_ds, phi_ds)[:, 1:], phi_ds[:, 1:]
+    return np.abs(np.sum(v * ax, axis=1) / np.linalg.norm(v, axis=1) / np.linalg.norm(ax, axis=1))
+
+
+DERIVED_F46 = dict(DERIVED_F45)
+DERIVED_F46["abs_cos_thetaK"] = (
+    abs_cos_theta_k, tuple(f"{p}_{c}" for p in ("Kp", "Km", "pi") for c in ("px", "py", "pz")))
+FEATURE_NAMES_F46 = FEATURE_NAMES_F45 + ["abs_cos_thetaK"]
+FEATURE_SETS["f46"] = FeatureSpec(
+    FEATURE_NAMES_F46,
+    log=FEATURE_SETS["f45"].log,
+    sentinel=FEATURE_SETS["f45"].sentinel,
+    dira="dira",
+    derived=DERIVED_F46)
+
 # Back-compat shims: the stage-1 macros import these names directly and must keep
 # working untouched. They are the f41 spec's attributes, by identity for `names`.
 STAGE1 = FEATURE_SETS["f55"]
@@ -847,6 +894,21 @@ TRAININGS["ssdata_f45"] = dict(
     out_dir=f"{MVA_DIR}/dsw_dsstw_ssdata_f45",
 )
 
+# ssdata_f46_3y (2026-12-08, user decision): ssdata_f45 + the phi helicity feature (f46,
+# |cos theta'_K|), background = SS data of 2022+2023+2024 (even events, weight 1 per row, i.e.
+# the years at their raw row counts -- 2024 about 2/3). Signal is still the 2022 MC only (no
+# 2023/2024 signal yet): the model may learn year differences of the data (pileup, BPix) as
+# signal/background differences -- check the odd-event SS score per year after training.
+# Everything else as ssdata_f45, so the two can be compared directly; ssdata_f45 is kept.
+TRAININGS["ssdata_f46_3y"] = dict(
+    TRAININGS["ssdata_f45"],
+    samples={"2022/Data_SS_merged": 1.0, "2023/Data_SS_merged": 1.0, "2024/Data_SS_merged": 1.0},
+    feature_set="f46",
+    label="Data SS 2022+2023+2024, f46 (f45 + |cos theta'_K|)",
+    out_name="dsw_dsstw_ssdata_f46_3y",
+    out_dir=f"{MVA_DIR}/dsw_dsstw_ssdata_f46_3y",
+)
+
 # Stage-2 with the tau 3-prong backgrounds (2026-10-22, user decision). After stage-1 eps90
 # DY is 93% mode 0 with the muon from a tau in 85.5% (Z->tautau, other tau -> 3 prongs), and
 # ttbar is a mix of mode 0 (40%) and true charm mostly from b. Background = W+jets modes 1-5
@@ -1003,8 +1065,12 @@ def load(name, *, feats=STAGE1, era=None, jet_bin=None, truth_filter=False, ss=F
     branches += list(extra_branches)
     branches = list(dict.fromkeys(branches))
 
+    # name "<year>/<file>" (2026-12-08, multi-year training) reads Samples/<year>/<file>.root;
+    # a bare name keeps reading SAMPLES_DIR (= Samples/2022), so existing configs are unchanged.
+    # With stage1 the same name resolves to Prediction/<year>/<file>.root (predict.py --year).
     if stage1 is None:
-        src = f"{SAMPLES_DIR}/{name}.root"
+        src = (f"{os.path.dirname(SAMPLES_DIR)}/{name}.root" if "/" in name
+               else f"{SAMPLES_DIR}/{name}.root")
     else:
         src = (f"{out_dir_for(stage1['key'], stage1.get('tool', 'DNN'), stage1.get('seed'))}"
                f"/Prediction/{name}.root")

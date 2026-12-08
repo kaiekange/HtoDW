@@ -80,7 +80,26 @@ keeps only the highest-Ds_pt candidate, so the nano has one row per event. GenTa
 - Input MiniAOD on XRootD: `root://maite.iihe.ac.be//store/user//kakang/Analysis/ggHtoDsW_phipi/` (DsstW: `ggHtoDsstW_phipi/`; `output_188` there is bad and is skipped in the config)
 - Nano outputs: `/eos/home-k/kakang/H2DW/Analysis/NanoMVA/{MC,Data}/`; merged skims: `NanoMVA/Samples/<year>/` (since 2026-11-12: `2022/` = 2022+2022EE, all groups; `2023/` = 2023+2023BPix, data only; group/file names identical, `common.SAMPLES_DIR` = `Samples/2022`)
 
-## Last Session (2026-12-04)
+## Last Session (2026-12-08)
+
+### φ/W 螺旋度角研究 → 新 stage-1 DNN `ssdata_f46_3y`（f45 + |cosθ'_K|，三年 SS data）
+
+- 新宏 `macros/draw_phi_helicity_signal.py`（默认 = 信号 matched；`--bkg` = 本底/data 形状；`--sculpt` = |cosθ'_K| 切的 sculpting 检验；`--years=`）
+  和 `macros/draw_w_helicity.py`（`--gen` = 信号 nano GenPart；默认 = reco，ν pz 用 W 质量约束）。图在 `MVA/figures/features/phi_helicity_*`、`w_helicity_*`。
+- **φ 螺旋度**（K 在 φ 静止系 vs φ 在 Ds 静止系的方向）：信号符合 P→VP 的 (3/2)cos²（f_L≈0.99）；非 Ds 本底近似平。ε90 下 |cos|>0.5 保留：
+  信号 0.87、W+jets 真 Ds 0.85、非共振 0.49、misID 0.52、DY 0.52、tt̄ 0.73、OS data sideband 0.55；sideband data/MC 平。
+- **W 螺旋度**：信号 MC 的 gen W **不是纵向**（⟨cos²θ*⟩=0.314，SM 标量 H 应为 0.2；⟨cos⟩=+0.10），reco 上信号与 W+jets 一样 ⇒ **用户定：这条线没用，放弃**。
+- **sculpting 检验**（2022+2023，单一成分内比 SR 与相邻 sideband 的通过率）：非共振 no cut |cos|>0.5 D=0.989±0.004（SR 少 1%，非堆峰），>0.7 D=1.001±0.007；
+  ε90 都在 1σ 内。mode 5 no cut 时 SR 富集 9–21%（ε90 无）。结论：不在 SR 造峰。**DNN 分数本身还没做 sculpting**。
+- **`DNN/common.py`**（新增，未改旧的）：`abs_cos_theta_k` + `FEATURE_SETS["f46"]`（f45 前 45 列逐位同）；`load()` 支持样本名 `"<年>/<文件>"` 读 `Samples/<年>/`；
+  `TRAININGS["ssdata_f46_3y"]`：本底 = 2022/2023/2024 `Data_SS_merged` 偶数事例、每行权重 1（3.50M 行，2024 占 65%），信号仍只有 2022 MC。ssdata_f45 保留供对比。
+- 训练 cluster 20760533：3.4 h，epoch 115 early stop，test AUC 0.9986（f45 0.9970，测试集本底不同不能直接比）。
+- 打分 19 个 job（20784001–20784032）：`Prediction/2022|2023/` data OS+SS、W/TT/DY OS+SS；`Prediction/2024/` data OS+SS；平铺 `Prediction/Signal_merged`。
+  **2025 data OS 没打：`Samples/2025/` 不存在**。zmumu CR 没打。
+- **待办**：打分验收 → 与 f45 对比（ε90 下 sideband 剩余、各年奇数 SS 分数分布——信号只有 2022、可能学到年份差异）→ 对 DNN 分数重做 sculpting。
+  详见 memory `project_angular_distribution_idea`。
+
+## 上一 Session (2026-12-04)
 
 ### 2024 WtoMuNu OS 正式提交（15_0_2 condor）
 
@@ -91,40 +110,3 @@ keeps only the highest-Ds_pt candidate, so the nano has one row per event. GenTa
 - 15:55 状态：0J 722 个全 rv0（exec 48 min–3.7 h，节点快慢差），EOS log 全部文件读完 + copied；1J 860/935 rv0（中位 1.3 h），已结束的全读完；2J 排队。
 - **用户：验收不急**。还没做：逐 JOBID genEventCount vs DAS nevents 对账、IIHE 文件数/大小。SS（723/935/969 job）和 WtoTauNu（未移植）等用户定。
   详见 memory `project_2024_mc_production`。
-
-## 上一 Session (2026-12-03)
-
-### DY jet-bin SF 按年；recoil map 重推 + 逐组重跑；按年打分；三年/两年合并画图；角分布想法
-
-- **2023 data 每 fb⁻¹ 比 2022 高约 30%（11-12 发现）**：zmumu CR（Z 窗 + φ20）里 MC 也高——data 2103→2830/fb（×1.345），MC（DY+TT+W）2431→3128/fb（×1.286）。
-  两年截面相同 → 2023 的 ε×A 本身高约 29%，MC 描述了；剩下约 5%（主要 2023BPix，data/MC 0.941，其余 0.86–0.89）就是 DY 单因子 0.864 vs 0.906。ε 为何变高未查；SR 等第二轮 merge 再比。
-- **用户定**：DY SF 每年用本年单独拟合、且用最新的（"那肯定用最新的"）——2022 = 12-02 当前 skim 重拟 0.807/0.763/1.168（不是 10-21 无 JME skim 的 0.802/0.765/1.155），
-  2023 = 0.820/0.820/1.236；不用合拟。A/B 两组 2022 值拟合脚本完全相同，只差样本版本（11-04 corrections 重跑、zmumu 第二 μ tight iso、JME 链）。
-- `common.DY_JETBIN_SF` 改为按 era id（1,2→2022；3,4→2023），`dy_jetbin_sf` 要 `era` 列、缺列或未知 (era, jet_bin) 报错；8 个调用文件在 `jet_bin` 旁加 `era`。
-  真实文件测试每 (era, jet_bin) 值正确、三种错误都报错。**`check_mu_tkiso_eff.py:165`（未 commit）用 `DY_JETBIN_SF[jb]`，现在坏了，没动**。
-- 2022 recoil map 是按旧 SF 推的 → 用户同意重推 + 重跑。`recoil_zmumu.py` 加 `--new-map`：旧 `recoil_<era>.npz` 须先改名（存在就拒绝），只跳过 skim MET 对 map 的检查；
-  2022 skim 重跑后再不带 `--new-map` 跑一次，须复现 map 并通过检查。f45 用 raw MET，2022 recoil 变化不改 DNN 输入。
-- **recoil map**：2023/2023BPix 新推；2022/2022EE 旧 map 改名 `.oldSF_20261112`，`--new-map` 重推。2023 SR 全部 merged（DY/DY_SS/W/W_SS 带新 map）；
-  zmumu 带新 map 已 merge：2023 DY/W、2022 DY/W（Signal 已交）。**还差**：2023 DY_SS/W_SS/TT_SS zmumu；2022 DY/DY_SS/W/W_SS/Signal 的 SR、2022 SS zmumu
-  → merge → `recoil_zmumu.py --year=2022`（不带 `--new-map`）复推须逐位相同 → 2022 MC 重新打分。一次一个组。
-- **按年打分**：DNN/BDT 的 `predict.py` + `condor_submit.py` 加 `--year Y`（写 `Prediction/<Y>/`；不带 = 旧的平铺 2022 Prediction/）。ssdata_f45 已打：
-  2022/2023/2024 data OS+SS、2022/2023 W/TT/DY（SR）、2022/2023 zmumu（Data_OS/DY/TT/W，2022 加 Signal）；resdy：三年 Data_OS、两年 W/TT/DY。2025 下周再说。
-- **画图**：`draw_stage1_mass_by_score_cut.py` 加 `--stack-years=`（只 data，各年叠加）和 `--years=`（各年 Prediction 拼接做 MC vs data），都能配 `--key2`
-  （WP 阈值仍用平铺 2022 Signal）；`draw_cr_zmumu.py` 加 `--years=`（可配 `--eff`，不配 `--key2`）。
-  结果：OS sideband 三年合计 s1 ε90 54,995 → +WP2 90/70/50 40,541/23,224/12,052（2023 每 fb 高约 20%）。2022+2023 MC vs data：s1 only 高端 MC 偏高（ε50 0.76），
-  + stage-2 后三窗 data/MC 都在 0.93–1.08。zmumu 2022+2023：no cut k_DY 1.0005±0.0033；ε90 Z 窗 data 989/MC 965，Ds SR data 262/MC 245（真 Ds 137），
-  简单相减真 Ds data/MC ≈1.13±0.12。用户觉得本底剩太多（Run 3 光度还要 ×5）。**用户定：r12 RooFit 重拟等 2024 MC 出来**。
-- **用户提出角分布（H 标量 ⇒ W 纵向，μ 在 W 静止系 sin²θ*；φ 纵向 cos²θ_K）压 W+jets，待测**。现有特征里没有。隐患（未验证）：信号 fragment 里 H→W Ds 走
-  Pythia `addChannel ... 103`，W 可能按各向同性衰变 ⇒ 信号 MC 没有 sin²θ*、接受度有偏。第一步先在信号 nano GenPart 上看 gen 级 cosθ*（等用户点头）。
-  详见 memory `project_angular_distribution_idea`。
-
-### 2024 MC：W+jets 按味道拆；WtoMuNu 生产移植到 15_0_2 + smoke（另一 session）
-
-- 2024（RunIII2024Summer24MiniAODv6）DY/W 按轻子味道拆。**用户定**：W 用 `WtoMuNu-2Jets_Bin-{0,1,2}J` + `WtoTauNu-…`（XSDB 给的是 ℓν 截面 → 每个味道 ×1/3，
-  每个 (味道, bin) 各自的 sumw 分母），**先做 WtoMuNu**；DY 暂缓；ttbar 同名（截面同 2022）。GT **`150X_mcRun3_2024_realistic_v4`**；**以后 MC 输入一律 `cms-xrd-global.cern.ch`**；
-  输出放 T2_BE_IIHE（`/store/user/kakang/H2DW/Analysis/NanoMVA/MC/2024/WtoMuNu2Jets_<bin>_H_phipimu_GenTag[_SS]/`，剩好几 TB），log 在 EOS。
-- 15_0_2 `97aceb5`（已 push）：从 13_0_13 拷 GenTag/NTrueInt producer、MC pset、condor 三件套；GenTag 的 tightId → jetid.json（同 data producer），cff 加 lazyEval；
-  cmsRun 写本地 scratch → 容器内 release 的 xrdcp 到 IIHE。DAS dump `condor/das/WMu{0,1,2}_2024.txt` 冻结（7229/9349/9686 = DAS）。
-- 本地 smoke 通过：GenTag vs nominal 同行、共有分支逐位同（官方 HTXS_* 未初始化除外）；下游要的 MC 分支都在；nano v15 改名同 2024 data。每个输出文件固定 ~2.2 MB。
-- **condor smoke cluster 20376784（lxplus983，WMu0 JOBID 0）session 结束时在跑，结果未查**：查 IIHE 输出、genEventCount、EOS log、实测时间/大小。
-  **正式提交等用户确定**。详见 memory `project_2024_mc_production`。
